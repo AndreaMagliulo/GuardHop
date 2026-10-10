@@ -1,19 +1,25 @@
-# First-week plan
+# First iteration — shared plan
 
-Suggested responsibilities; ownership to be confirmed by the four team members during the kick-off call.
+The first goal is to integrate one request through the validated-route pipeline,
+not to build four independent applications.
 
-| Area | Deliverable |
-|---|---|
-| Gateway / architecture | Stable request/response contract, container build and component diagram |
-| Router / profiling | Replace the deliberately weak heuristic with an explicitly evaluated risk router |
-| Controls / policy | Define `SecurityControl` contract, mandatory checks and failure behavior |
-| Attacks / evaluation | Threat model, labeled baseline dataset, routing metrics and regression tests |
+| Workstream | Branch for the first task | Main folders | Issue |
+| --- | --- | --- | --- |
+| Gateway / LLM adapter | `feat/gateway-llm` | `core/`, `llm/`, `main.py` | New gateway issue |
+| Router / risk profiler | `feat/risk-router` | `router/` | #2 |
+| Guards / policy | `feat/guards-policy` | `guards/`, `safety_floor/` | #3 |
+| Attacks / evaluation | `test/attack-evaluation` | `evaluation/`, `tests/` | #4 |
 
-## First checkpoint
+All assignments are **proposals** until the four teammates agree. See
+`docs/development-workflow.md` for branch, review and integration rules.
 
-- Run `python -m pytest` and `docker compose up --build`.
-- Demonstrate that an untrusted document causes mandatory injection-guard *selection* in robust simulation.
-- Document why this is not yet guard *execution* or end-to-end safety.
-- Agree on the guard interface before parallel implementation.
+## Gates before integration
 
-Use GitHub Issues for assignments; no teammate has been assigned automatically.
+1. Review the package-layout PR and PR #6, which defines typed contracts.
+2. Confirm a common trace format: proposal, required guards, selected guards,
+   actual results and total time.
+3. Test the mock API on all four environments.
+4. Add one real detector, then one generation-model adapter.
+5. Compare the baselines using independently labeled examples.
+
+No real protection is implemented by the layout refactor.

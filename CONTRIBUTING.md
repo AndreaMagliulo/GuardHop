@@ -8,7 +8,7 @@ This repository is shared by a four-person SAPD group. Keep changes small, trace
 2. Create a branch from `main`, for example `feature/router-interface` or `docs/threat-model`.
 3. Make a focused change with tests or documentation.
 4. Open a Pull Request against `main` and request review from another group member.
-5. Merge only after review and after the automated tests pass, if the workflow is available.
+5. Merge only after at least one teammate reviews the change and GitHub Actions tests pass.
 
 Avoid concurrent edits of the same file without coordinating. Do not commit directly to `main` during normal team development.
 
@@ -27,7 +27,7 @@ Avoid concurrent edits of the same file without coordinating. Do not commit dire
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
-uvicorn guardhop.api:app --reload
+uvicorn guardhop.main:app --reload
 ```
 
-Technical choices and task ownership remain subject to the group's first architecture review.
+See `docs/development-workflow.md` for the four initial work areas, the order of integration and how to avoid conflicts. The new directories do not mean microservices; the current application is still one Python service. Technical choices and task ownership remain subject to group review.
