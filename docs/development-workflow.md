@@ -10,15 +10,12 @@ conoscano ogni dettaglio: servono rotazione dei ruoli e verifiche individuali.
 
 ## Prima di cominciare a sviluppare
 
-1. Rivedere la PR #7 (struttura) e verificare che i test siano verdi.
-2. Rivedere la PR #6 (contratti fra componenti). Dopo il merge della PR #7,
-   la PR #6 potrebbe richiedere un aggiornamento del branch e la risoluzione
-   di conflitti documentali: non copiare o ridefinire gli stessi modelli in
-   posizioni diverse.
-3. Stabilire insieme dove sono definiti i contratti canonici prima di
-   creare `ChatRequest`, `RouteDecision`, `GuardResult` ecc.
-4. Solo dopo i merge e i test, creare **un branch nuovo per la sessione**
-   partendo da `main` aggiornato.
+1. Le PR #7 (struttura) e #6 (contratti) sono state integrate in `main`.
+2. Fare `git pull origin main` e controllare che `python -m pytest` passi.
+3. Le definizioni Pydantic condivise sono in `src/guardhop/core/models.py`.
+   Non duplicare `RouteDecision` o `GuardResult` nei singoli moduli.
+4. Creare **un branch nuovo per la sessione** partendo da `main`
+   aggiornato. Il primo task comune è la Issue #9.
 
 I branch `feat/gateway-llm`, `feat/risk-router`, `feat/guards-policy` e
 `test/attack-evaluation` erano stati creati per un'organizzazione parallela.
@@ -63,7 +60,7 @@ git commit -m "feat: define request contracts" \
 
 | Tempo | Attivita | Risultato |
 | --- | --- | --- |
-| 0-15 min | Verifica PR #7 e #6, decisione sui modelli canonici | Un'unica base condivisa |
+| 0-15 min | Verifica del branch `main`, test e contratti condivisi | Un'unica base condivisa |
 | 15-35 min | Definizione schemi di richiesta e risposta | Schemi tipizzati e test |
 | 35-60 min | Endpoint `/v1/chat` **solo mock** | Risposta chiaramente simulata |
 | 60-75 min | Test Pytest, `/simulate` e avvio Docker | Nessuna regressione |

@@ -7,7 +7,7 @@ discuss design decisions and help with tests. We rotate the driver regularly.
 ## GitHub workflow
 
 1. Start from an Issue with a small goal and acceptance criteria.
-2. Review and merge the layout/contracts PRs before creating new feature work.
+2. Start from the latest `main`. The layout and initial contracts are already integrated.
 3. Pull the latest `main` and create **one shared task branch**, such as
    `feat/step-01-api-contracts`.
 4. Work together, rotating the driver every 15-20 minutes. Only one person

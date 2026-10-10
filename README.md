@@ -110,9 +110,15 @@ docs/                 Architecture and team workflow
 
 See [the architecture notes](docs/architecture.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
 
+## Team workflow
+
+We use short task branches, pull requests and Mob Programming sessions.
+The [team workflow](docs/development-workflow.md) explains how we work, and the
+[maintainer guide](docs/maintainer-guide.md) describes the initial coordination.
+
 ## Next steps
 
-- Agree on the interfaces between the router, the policy engine and the guards.
+- Add a clearly marked mock `/v1/chat` API on top of the shared contracts.
 - Integrate the first real security checks and define their failure behavior.
 - Build a small, labeled set of normal and adversarial requests.
 - Compare the three approaches using routing errors, security outcomes and latency.
