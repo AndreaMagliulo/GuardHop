@@ -115,6 +115,7 @@ def test_real_timeout_is_recorded_and_blocks():
     result = run({"injection": guard}, timeout=0.005, llm=model)
     assert result.status == "blocked"
     assert result.guard_results[0].verdict == GuardVerdict.TIMEOUT
+    assert result.guard_results[0].duration_ms > 0
     assert result.attempted_guards == ("injection",)
     assert model.calls == 0
 

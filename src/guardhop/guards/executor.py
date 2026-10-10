@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from time import perf_counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -56,6 +57,7 @@ class GuardExecutor:
                 )
 
             attempted.append(name)
+            started_at = perf_counter()
             try:
                 result = await asyncio.wait_for(
                     guard.evaluate(content), timeout=self._timeout_seconds
@@ -63,20 +65,28 @@ class GuardExecutor:
             except TimeoutError:
                 result = GuardResult(
                     guard=name, verdict=GuardVerdict.TIMEOUT,
-                    duration_ms=0.0, reason="guard timed out",
+                    duration_ms=(perf_counter() - started_at) * 1000,
+                    reason="guard timed out",
                 )
             except Exception:
                 # Do not leak detector internals or request content to API responses.
                 result = GuardResult(
                     guard=name, verdict=GuardVerdict.ERROR,
-                    duration_ms=0.0, reason="guard raised an exception",
+                    duration_ms=(perf_counter() - started_at) * 1000,
+                    reason="guard raised an exception",
                 )
 
             if not isinstance(result, GuardResult) or result.guard != name:
                 result = GuardResult(
                     guard=name, verdict=GuardVerdict.ERROR,
-                    duration_ms=0.0, reason="invalid guard response",
+                    duration_ms=(perf_counter() - started_at) * 1000,
+                    reason="invalid guard response",
                 )
+            elif result.verdict not in (GuardVerdict.ERROR, GuardVerdict.TIMEOUT):
+                # Use executor-observed wall-clock time, not detector-reported time.
+                result = result.model_copy(update={
+                    "duration_ms": (perf_counter() - started_at) * 1000,
+                })
 
             results.append(result)
             if not result.passed:
