@@ -1,86 +1,117 @@
 # GuardHop
 
-**Adversarially Robust AI Security Gateway** — Software Architecture and Pattern Design (SAPD), academic year 2026/27.
+**An experimental security gateway for LLM applications.**
 
-GuardHop is a university project about a specific question: **if a gateway dynamically chooses which security checks to run before an LLM request, can an attacker manipulate that choice and obtain a weaker security path?**
+Software Architecture and Pattern Design (SAPD) · Politecnico di Bari · A.Y. 2026/27
 
-We want to compare three architectures:
+---
 
-- **Static:** always selects all available guards.
-- **Naive adaptive:** the router selects guards without a separate enforcement step.
-- **Robust adaptive:** the router proposes a route, but an independent policy component adds mandatory checks and prevents invalid routes.
+## The idea
 
-The aim is to study the security/latency trade-off and the robustness of the *routing decision*, not to claim a new prompt-injection detector.
+We are exploring a simple problem: if a system decides which security checks to run for each LLM request, **what happens when someone tries to fool that decision?**
+
+GuardHop is a small gateway designed to test this. Rather than building another security classifier, we want to study how different checks can be selected, combined and enforced without letting the router bypass rules that should always apply.
+
+We'll compare three approaches:
+
+| Approach | How it works |
+| --- | --- |
+| **Static** | Always selects all available checks. |
+| **Naive adaptive** | Uses the checks suggested by the router. |
+| **Robust adaptive** | Validates the router's suggestion against mandatory security rules. |
+
+The goal is to understand the trade-off between **security, flexibility and overhead**.
+
+## How it's organized
+
+The planned request flow looks like this:
+
+```text
+Request
+   |
+   v
+Gateway -> Risk profiler / Router
+   |
+   v
+Policy engine (validates the proposed route)
+   |
+   v
+Selected security checks
+   |
+   v
+LLM -> Output check -> Response
+```
+
+The router can suggest which checks to use, but the policy engine has the final say. For example, if a document comes from an external source, the gateway can require an injection check even when the router does not select it.
+
+We are starting with a **modular FastAPI application**, not a collection of separate microservices. That keeps the first version easy to run and test while we agree on the interfaces.
 
 ## Current status
 
-**Early architecture prototype — simulation only.** The included router is a deliberately simple keyword heuristic. The endpoint calculates proposed and final routes; it **does not execute security detectors, call an LLM, or provide real protection**. It is intended to test interfaces and the routing-policy boundary before integrating actual Hugging Face guards and an optional Gemini API adapter.
+**Early prototype — routing simulation only.**
 
-## Architecture (initial proposal)
+At the moment, the API can show which checks a simple mock router proposes and how the policy engine changes that selection. It does **not** run real guardrails, send requests to an LLM or provide actual security protection yet.
 
-```text
-Client -> FastAPI Gateway -> Risk/Route Proposal -> Policy/Route Validator
-                                                       |
-                                                       v
-                                           Selected Security Guards
-                                                       |
-                                                       v
-                                                 LLM Adapter
-                                                       |
-                                                       v
-                                                Output Validation
-```
+We plan to integrate existing security models (possibly through Hugging Face) and evaluate an external LLM such as Gemini later. Those choices are not final.
 
-Policy enforcement must be outside the router. Trusted metadata (such as the fact that a document is external) is established by the gateway integration, never accepted from text claiming to be trusted.
+## Run it locally
 
-The later system will log both the proposed route and the route actually executed. On an unavailable mandatory guard, the production design must block or use a safe fallback instead of silently continuing.
-
-## Try the simulation
-
-Python 3.11+:
+You will need **Python 3.11+**.
 
 ```bash
+git clone https://github.com/AndreaMagliulo/guardhop.git
+cd guardhop
+
 python -m pip install -e ".[dev]"
 uvicorn guardhop.api:app --reload
 ```
 
-Or with Docker (localhost only):
+The interactive API is available at **http://127.0.0.1:8000/docs**.
+
+You can also start it with Docker:
 
 ```bash
 docker compose up --build
 ```
 
-Open http://127.0.0.1:8000/docs or try:
+Try the `POST /simulate` endpoint with this example:
 
-```bash
-curl -s -X POST http://127.0.0.1:8000/simulate \
-  -H "Content-Type: application/json" \
-  -d '{"prompt":"Summarize this document","external_document":"External text used for a routing test.","mode":"robust"}'
+```json
+{
+  "prompt": "Summarize this document",
+  "external_document": "Example text from an external source.",
+  "mode": "robust"
+}
 ```
 
-Change `mode` to `naive` or `static` and compare `proposed_guards` against `selected_guards`. **This is a routing simulation, not a test of actual prompt-injection prevention.**
+Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
-Run the tests:
+To run the tests:
 
 ```bash
 python -m pytest
 ```
 
-## Repository guide
+## Project structure
 
-- `src/guardhop/`: initial FastAPI app, mock router and policy composition.
-- `tests/`: automated checks for route selection and validation.
-- `docs/architecture.md`: responsibilities, component interactions and quality trade-offs.
-- `docs/threat-model.md`: attacker capabilities, trust boundaries and non-goals.
-- `docs/evaluation.md`: baseline comparison and evaluation plan.
-- `docs/related-work.md`: state-of-the-art starting points.
-- `docs/decisions/`: Architecture Decision Records (ADRs).
-- `CONTRIBUTING.md`: team workflow and review conventions.
+```text
+src/guardhop/     API, router and policy simulation
+tests/            Automated tests
+docs/             Architecture, threat model and evaluation plan
+docs/decisions/   Architecture Decision Records
+```
 
-## Scope for the first iteration
+See [the architecture notes](docs/architecture.md) and [the related work](docs/related-work.md) for more context. Tasks and changes are tracked in [GitHub Issues](../../issues); the collaboration workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-One gateway, one router, 2–3 security controls, one LLM adapter, controlled benign/adversarial test cases, and three comparable baselines. No fine-tuning, autonomous remediation or production deployment.
+## Next steps
 
-The project remains subject to the group's architecture review and the course tutor's feedback. Related research already addresses guardrail routing, adaptive cascades and router attacks; we do **not** claim those ideas individually are novel.
+- Agree on the interfaces between the router, the policy engine and the guards.
+- Integrate the first real security checks and define their failure behavior.
+- Build a small, labeled set of normal and adversarial requests.
+- Compare the three approaches using routing errors, security outcomes and latency.
 
-**Security note:** Do not send sensitive data or real secrets to the prototype. Never commit API keys; keep future Gemini/Hugging Face credentials in local environment variables or repository secrets.
+This README will evolve as the project takes shape.
+
+---
+
+*University research prototype. Please use synthetic test data, and never commit API keys or private information.*
