@@ -59,3 +59,16 @@ This rule is an illustrative **routing invariant**, not a sufficient prompt-inje
 5. Decide how to record route selection separately from completed guard execution and end-to-end LLM outcome.
 
 Keep the first build small: agree on the contracts, then implement one real guard and validate the flow. No need for multiple microservices at this point.
+
+
+## Public mock API (Step 1)
+
+`POST /v1/chat` accepts `ChatRequest` and returns `ChatResponse`, both
+defined in `core/models.py`. The input can contain a prompt and optional
+document text, but **cannot** supply trustworthy origin metadata or select
+the production security mode. Extra fields are rejected.
+
+The response has `status=mock`, `llm_called=false` and
+`guards_executed=false`. It is not a safety decision, a validated route
+or an answer from a language model. The independent routing/guard executor
+will only be connected after their failure semantics are tested.

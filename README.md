@@ -86,6 +86,17 @@ Try the `POST /simulate` endpoint with this example:
 
 Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
+The `POST /v1/chat` endpoint is also available as a **mock only**:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Summarize a short note"}'
+```
+
+It returns a request ID and explicit `mock` status. It does not execute
+security checks, determine trusted document provenance or call a language model.
+
 To run the tests:
 
 ```bash
@@ -118,7 +129,7 @@ The [team workflow](docs/development-workflow.md) explains how we work, and the
 
 ## Next steps
 
-- Add a clearly marked mock `/v1/chat` API on top of the shared contracts.
+- Connect the current mock API to an enforced security pipeline, after review of guard execution and failure handling.
 - Integrate the first real security checks and define their failure behavior.
 - Build a small, labeled set of normal and adversarial requests.
 - Compare the three approaches using routing errors, security outcomes and latency.
