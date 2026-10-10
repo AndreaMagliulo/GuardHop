@@ -3,7 +3,7 @@
 **Status:** proposal for the first group review  
 **Related issue:** #1
 
-This document defines the minimum information exchanged by the gateway, router, policy engine and guards. The corresponding types are in `src/guardhop/contracts.py`. They are not wired into the running `/simulate` endpoint yet.
+This document defines the minimum information exchanged by the gateway, router, policy engine and guards. The corresponding types are in `src/guardhop/core/models.py` (with legacy re-exports in `src/guardhop/contracts.py`). They are not wired into the running `/simulate` endpoint yet.
 
 ## Trust boundary first
 
@@ -42,7 +42,7 @@ A `continue` decision is invalid if it omits a required guard. This is a check o
 
 Each guard returns its identity, a verdict (`pass` / `block` / `error`), an explanation and duration in milliseconds. `score` is optional.
 
-An `error` is **not a pass**. The eventual executor must enforce that rule, including for guard timeouts and missing dependencies. All failures must be recorded. We still need to decide how explicit safe fallback works.
+An `error` or `timeout` is **not a pass**. The eventual executor must enforce that rule, including for guard timeouts and missing dependencies. All failures must be recorded. We still need to decide how explicit safe fallback works.
 
 ## Initial policy example
 

@@ -1,10 +1,6 @@
-"""Deliberately weak demo router, not a security detector.
+"""Deliberately weak mock router, not a guardrail or validated classifier."""
 
-The heuristic is intentionally limited so that the project can test
-under-routing and the independent policy-validation boundary.
-"""
-
-from guardhop.models import GuardName
+from guardhop.core.models import GuardName
 
 ALL_GUARDS: tuple[GuardName, ...] = ("injection", "privacy", "content")
 
@@ -20,6 +16,6 @@ def propose_guards(prompt: str) -> set[GuardName]:
     if any(marker in text for marker in ("harmful content", "violent content")):
         proposed.add("content")
 
-    # A deliberately naive baseline. Does not inspect external documents.
-    # Replace with a measured classifier before meaningful adversarial tests.
+    # This mock does not inspect external document content.
+    # Do not use it as evidence of threat-detection performance.
     return proposed

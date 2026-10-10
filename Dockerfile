@@ -9,4 +9,4 @@ RUN useradd --create-home appuser
 USER appuser
 EXPOSE 8000
 
-CMD ["uvicorn", "guardhop.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "guardhop.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -57,7 +57,7 @@ def test_policy_can_add_mandatory_guard():
 
 @pytest.mark.parametrize(
     "verdict,should_pass",
-    [("pass", True), ("block", False), ("error", False)],
+    [("pass", True), ("block", False), ("error", False), ("timeout", False)],
 )
 def test_only_explicit_guard_pass_allows_forwarding(verdict, should_pass):
     result = GuardResult(guard="injection", verdict=verdict, duration_ms=1.0, reason="test")
@@ -68,3 +68,8 @@ def test_only_explicit_guard_pass_allows_forwarding(verdict, should_pass):
 def test_guard_result_rejects_negative_time():
     with pytest.raises(ValidationError):
         GuardResult(guard="injection", verdict="pass", duration_ms=-0.1, reason="test")
+
+
+def test_models_have_one_canonical_location():
+    from guardhop.core.models import RouteDecision as CanonicalRouteDecision
+    assert RouteDecision is CanonicalRouteDecision

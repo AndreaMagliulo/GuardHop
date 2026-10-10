@@ -52,7 +52,7 @@ We are starting with a **modular FastAPI application**, not a collection of sepa
 
 At the moment, the API can show which checks a simple mock router proposes and how the policy engine changes that selection. It does **not** run real guardrails, send requests to an LLM or provide actual security protection yet.
 
-We plan to integrate existing security models (possibly through Hugging Face) and evaluate an external LLM such as Gemini later. Those choices are not final.
+We plan to integrate existing security models (possibly through Hugging Face) and try a local LLM via Ollama or an external Gemini API adapter later. Those choices are not final.
 
 ## Run it locally
 
@@ -63,7 +63,7 @@ git clone https://github.com/AndreaMagliulo/guardhop.git
 cd guardhop
 
 python -m pip install -e ".[dev]"
-uvicorn guardhop.api:app --reload
+uvicorn guardhop.main:app --reload
 ```
 
 The interactive API is available at **http://127.0.0.1:8000/docs**.
@@ -95,13 +95,20 @@ python -m pytest
 ## Project structure
 
 ```text
-src/guardhop/     API, router and policy simulation
-tests/            Automated tests
-docs/             Architecture, threat model and evaluation plan
-docs/decisions/   Architecture Decision Records
+src/guardhop/
+  main.py             FastAPI entrypoint
+  core/               Data models and simulation pipeline
+  router/             Risk assessment and route proposal
+  safety_floor/       Policy rules and route validation
+  guards/             Planned detectors and execution
+  llm/                Planned Ollama / Gemini adapter
+  output_check/       Planned response checks
+  evaluation/         Planned telemetry and benchmarks
+tests/                Automated tests
+docs/                 Architecture and team workflow
 ```
 
-See [the architecture notes](docs/architecture.md) and [the related work](docs/related-work.md) for more context. Tasks and changes are tracked in [GitHub Issues](../../issues); the collaboration workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
+See [the architecture notes](docs/architecture.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
 
 ## Next steps
 
