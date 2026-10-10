@@ -1,33 +1,50 @@
 # Contributing to GuardHop
 
-This repository is shared by a four-person SAPD group. Keep changes small, traceable and easy to review.
+GuardHop is developed by a four-person student team. In the initial phase we
+use **Mob Programming**: one driver writes code while the other three review,
+discuss design decisions and help with tests. We rotate the driver regularly.
 
-## Workflow
+## GitHub workflow
 
-1. Pick or create a GitHub Issue describing the deliverable and acceptance criteria.
-2. Create a branch from `main`, for example `feature/router-interface` or `docs/threat-model`.
-3. Make a focused change with tests or documentation.
-4. Open a Pull Request against `main` and request review from another group member.
-5. Merge only after at least one teammate reviews the change and GitHub Actions tests pass.
+1. Start from an Issue with a small goal and acceptance criteria.
+2. Review and merge the layout/contracts PRs before creating new feature work.
+3. Pull the latest `main` and create **one shared task branch**, such as
+   `feat/step-01-api-contracts`.
+4. Work together, rotating the driver every 15-20 minutes. Only one person
+   pushes at a time.
+5. Run tests and open a focused Pull Request into `main`.
+6. Review the diff, wait for GitHub Actions, and have a teammate review before
+   merging. Use a fresh branch from updated `main` for the next milestone.
 
-Avoid concurrent edits of the same file without coordinating. Do not commit directly to `main` during normal team development.
+The older `feat/gateway-llm`, `feat/risk-router`,
+`feat/guards-policy` and `test/attack-evaluation` branches were created
+for a parallel-work plan. **Do not build new Mob work on them** while the
+layout is awaiting merge. Confirm whether anyone has committed to them
+before cleaning them up.
 
-## Quality and security rules
+Co-author Git commit trailers are optional. Use them only to credit people
+who genuinely contributed, with email addresses associated with their
+GitHub accounts. There is no need to list everyone on every commit.
 
-- Name interfaces and responsibilities clearly; document architecture-impacting decisions in `docs/decisions/`.
-- Any new security control must expose a clear input/output contract and defined behavior on failure.
-- Do not represent mock routing, mock classifiers or mocked security controls as measured cybersecurity protection.
-- Do not commit keys, private documents or real user data. Use synthetic or sanitized examples.
-- Never make an LLM call before the intended mandatory guards have actually executed.
-- If a mandatory guard errors or times out in the eventual runtime, block or follow an explicitly approved safe fallback.
-- Include the exact commands used to test your contribution in the Pull Request.
+## Quality and security
 
-## Useful local commands
+- Keep models and component interfaces defined in one canonical location.
+- Document architectural changes in `docs/decisions/`.
+- Do not claim mock route selection or simulated guardrails provide security.
+- Do not commit API keys, real private data or private documents.
+- Mandatory guards must run and pass before a real LLM call.
+- Missing or failed mandatory guards require blocking or an explicitly
+  approved, functioning alternative.
+- Tests and logging are part of each milestone, not postponed to the end.
+
+## Useful commands
 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
 uvicorn guardhop.main:app --reload
+docker compose up --build
 ```
 
-See `docs/development-workflow.md` for the four initial work areas, the order of integration and how to avoid conflicts. The new directories do not mean microservices; the current application is still one Python service. Technical choices and task ownership remain subject to group review.
+See [the Mob workflow](docs/development-workflow.md) and
+[implementation milestones](docs/team-plan.md).
