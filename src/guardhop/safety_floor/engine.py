@@ -1,29 +1,23 @@
-"""Policy-controlled selection in the /simulate baseline comparison.
+"""Policy-controlled route selection for the /simulate baseline comparison.
 
-No guards are executed here. Source metadata is not authenticated by /simulate;
-the field-presence rule is only a demonstration of policy mechanics.
+The simulation does not run security controls or call an LLM. External-document
+presence is caller-controlled in /simulate; production provenance will require
+a trusted integration before these rules can be treated as enforceable.
 """
-
-import json
-from importlib.resources import files
 
 from guardhop.core.models import GuardName, SimulationRequest, SimulationResult
 from guardhop.router.security_router import ALL_GUARDS, propose_guards
+from guardhop.safety_floor.config import load_policies
 from guardhop.safety_floor.route_validator import enforce_required_guards
 
 
 def _required_for_simulation(has_external_document: bool) -> set[GuardName]:
+    # Validate even if this request has no external document: a broken policy
+    # must never be treated as an empty set of mandatory requirements.
+    policy = load_policies()
     if not has_external_document:
         return set()
-
-    policy = json.loads(
-        files("guardhop.safety_floor").joinpath("rules.json").read_text(encoding="utf-8")
-    )
-    configured = policy["external_document"]["required_guards"]
-    unknown = set(configured) - set(ALL_GUARDS)
-    if unknown:
-        raise ValueError(f"Unknown mandatory guards in policy: {sorted(unknown)}")
-    return set(configured)
+    return set(policy.external_document.required_guards)
 
 
 def simulate_route(request: SimulationRequest) -> SimulationResult:

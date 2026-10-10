@@ -86,6 +86,12 @@ Try the `POST /simulate` endpoint with this example:
 
 Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
+The Safety Floor demonstration rule is kept in
+[`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
+The file is validated when the simulator processes a request; invalid
+configurations cause an error rather than silently disabling a required check.
+This is a **simulator rule**, not proof that a real security detector ran.
+
 To run the tests:
 
 ```bash
