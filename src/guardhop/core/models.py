@@ -6,9 +6,10 @@ The /simulate endpoint does not execute security controls or invoke an LLM.
 from __future__ import annotations
 
 from enum import Enum
+from uuid import UUID
 from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 GuardName = Literal["injection", "privacy", "content"]
 Baseline = Literal["static", "naive", "robust"]
@@ -119,3 +120,38 @@ class SecurityRouter(Protocol):
 
 class PolicyEngine(Protocol):
     async def decide(self, proposal: RouteProposal, context: TrustedContext) -> RouteDecision: ...
+
+
+
+# Public API mock. No provider call is made and no source provenance is authenticated.
+class ChatRequest(BaseModel):
+    """User-controlled text only; security context must come from server integrations."""
+
+    model_config = ConfigDict(extra="forbid")
+    prompt: str = Field(min_length=1, max_length=10000)
+    external_document: str | None = Field(default=None, min_length=1, max_length=20000)
+
+    @field_validator("prompt")
+    @classmethod
+    def reject_empty_prompt(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("prompt must contain non-whitespace characters")
+        return value
+
+    @field_validator("external_document")
+    @classmethod
+    def reject_empty_document(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("external_document must not be blank")
+        return value
+
+
+class ChatResponse(BaseModel):
+    """An explicit placeholder response, not an LLM answer or security decision."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    status: Literal["mock"] = "mock"
+    message: str = "Mock endpoint only; no guardrail was executed and no LLM was called."
+    guards_executed: Literal[False] = False
+    llm_called: Literal[False] = False

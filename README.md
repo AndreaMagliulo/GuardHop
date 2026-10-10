@@ -86,11 +86,23 @@ Try the `POST /simulate` endpoint with this example:
 
 Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
-The Safety Floor demonstration rule is kept in
+
+ 
+The policy configuration is versioned in
 [`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
-The file is validated when the simulator processes a request; invalid
-configurations cause an error rather than silently disabling a required check.
-This is a **simulator rule**, not proof that a real security detector ran.
+The simulator validates that file before routing. Invalid configuration raises
+an error; this does not mean that any guardrail is executed.
+
+The `POST /v1/chat` endpoint is also available as a **mock only**:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Summarize a short note"}'
+```
+
+It returns a request ID and explicit `mock` status. It does not execute
+security checks, determine trusted document provenance or call a language model.
 
 To run the tests:
 
@@ -124,7 +136,7 @@ The [team workflow](docs/development-workflow.md) explains how we work, and the
 
 ## Next steps
 
-- Add a clearly marked mock `/v1/chat` API on top of the shared contracts.
+- Connect the current mock API to an enforced security pipeline, after review of guard execution and failure handling.
 - Integrate the first real security checks and define their failure behavior.
 - Build a small, labeled set of normal and adversarial requests.
 - Compare the three approaches using routing errors, security outcomes and latency.
