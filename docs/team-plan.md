@@ -5,7 +5,7 @@ sono **milestone di sviluppo**, non quattro sottoprogetti o branch permanenti.
 
 | Tappa | Lavoro comune | Verifica prima di passare oltre |
 | --- | --- | --- |
-| 0. Base condivisa | Revisionare e integrare PR #7 (layout) e #6 (contratti), risolvere le sovrapposizioni | Test Python verdi, import corretti, una sola definizione per ciascun contratto |
+| 0. Base condivisa (completata) | Layout e contratti integrati dalle PR #7 e #6 | CI verde e contratti definiti in `core/models.py` |
 | 1. Schemi e API | Schemi Pydantic, endpoint `/v1/chat` con risposta **mock**, `/simulate` invariato | Richiesta valida/non valida, output dichiarato mock, avvio Docker |
 | 2. Safety Floor | Regole JSON basate su contesto attendibile; validatore indipendente dal router | Nessuna route approvata senza i controlli obbligatori; caso di blocco testato |
 | 3. Risk profiler e Router | Prima strategia riproducibile di proposta multi-etichetta; segnali di rischio e fallback | Proposte coerenti, route incomplete corrette; nessuna confidenza fittizia |
