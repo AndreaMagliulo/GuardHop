@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GuardHop local secrets and experimental outputs
+.env.*
+!.env.example
+.DS_Store
+local-results/
+private-data/

@@ -1,0 +1,57 @@
+# Architecture v0 — proposal for team review
+
+## Goal
+
+Study the choice and enforcement of security-control routes in front of an LLM. The router's output is a *proposal*; an independent policy component decides whether that route satisfies mandatory requirements.
+
+## Main building blocks
+
+| Component | Responsibility | Trust assumption |
+|---|---|---|
+| Gateway API / Input adapter | Accept requests and distinguish user instructions from external documents | Provenance must come from the gateway, not from text supplied by an attacker |
+| Risk profiler / Router | Propose relevant security controls | Output is fallible and potentially adversarially influenced |
+| Policy engine / Route validator | Apply required-control invariants and safe fallback | Trusted configuration, not editable through prompts |
+| Guard registry / Executor | Resolve guard IDs and execute selected checks | Missing or failed mandatory checks must not be silently skipped |
+| LLM adapter | Send approved requests to one target model (candidate: Gemini) | Provider safety filters are distinct from gateway protection |
+| Output check | Inspect replies before returning them | Must be explicitly implemented and measured |
+| Audit/evaluation | Record proposed route, enforced route, executed guards, outcomes, costs | Logs must distinguish *planned* from *executed* |
+
+## Logical request flow
+
+```text
+Client
+  -> Gateway (assign trusted provenance)
+  -> Router (proposed guard IDs)
+  -> Policy validator (mandatory guards + failure policy)
+  -> Guard executor (not implemented yet)
+  -> LLM adapter (not implemented yet)
+  -> Output validation (not implemented yet)
+  -> Client
+```
+
+### Initial policy example
+
+For a request containing an `external_document`, the integration marks it as untrusted content and requires the `injection` guard. The router may propose more checks; it cannot remove that requirement in robust mode.
+
+**Important limitation:** the current prototype only *selects* routes; it does not run the guards. Consequently the policy enforces a routing invariant, **not a security guarantee**.
+
+### Failure behavior intended for the real runtime
+
+A missing mandatory guard, invalid guard ID, provider failure or timeout must block processing or trigger a reviewed safe fallback. This will be tested when guard execution is implemented.
+
+## Architecture and SAPD
+
+- **Patterns/styles:** API gateway / client-server boundary; modular components with explicit interfaces; a configurable pipeline of guards; external policy enforcement.
+- **Quality attributes:** security (mandatory invariants), modifiability (replaceable guards), latency (selective execution), observability (route trace), availability (fallback policy).
+- **Trade-off:** a full static pipeline has predictable coverage but higher overhead; adaptive routing saves checks but adds an attackable decision point.
+- **MAPE-K mapping (conceptual, not yet implemented):** Monitor requests/telemetry; Analyze risk; Plan guard selection; Execute validated route; Knowledge contains policy/control catalog and evaluations.
+
+## Decisions still open
+
+1. Guard interface (input/output fields, scoring, timeouts).
+2. Which Hugging Face detectors are feasible and how to validate them independently.
+3. Gemini API versus local LLM for the end-to-end demo.
+4. Policy semantics for external content, secrets and mandatory output checks.
+5. How to separate attacker routing success from end-to-end model response safety.
+
+See `docs/decisions/0001-modular-prototype.md` and `docs/threat-model.md`.
