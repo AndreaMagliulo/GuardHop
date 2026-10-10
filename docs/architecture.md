@@ -55,3 +55,19 @@ A missing mandatory guard, invalid guard ID, provider failure or timeout must bl
 5. How to separate attacker routing success from end-to-end model response safety.
 
 See `docs/decisions/0001-modular-prototype.md` and `docs/threat-model.md`.
+
+## Interface proposal for the first implementation
+
+The typed interface proposal is in [component contracts](interface-contracts.md) and [ADR-0002](decisions/0002-policy-authority.md). It separates the router's suggested `RouteProposal`, server-assigned `TrustedContext`, policy-approved `RouteDecision` and actual `GuardResult`.
+
+```mermaid
+flowchart TD
+    A[Gateway and trusted source metadata] --> B[Security router]
+    A --> C[Policy engine]
+    B -->|Proposed route| C
+    C -->|Validated selection or block| D[Guard executor - planned]
+    D -->|Only if all required guards pass| E[LLM adapter - planned]
+    E --> F[Output check - planned]
+```
+
+The current `/simulate` endpoint **does not** implement `GuardResult` execution. Its caller-controlled document field demonstrates a rule based on field presence but does not authenticate document origin. Provenance enforcement belongs in the future gateway integration.

@@ -41,3 +41,9 @@ Log proposal, required set, enforced set, actual execution outcome and model res
 ## Out of scope for the first MVP
 
 Training large models, attacking production services, handling real private records, tool execution/remediation, guarantees against arbitrary prompt injection, and a claim that a non-bypassable routing floor alone makes the full application secure.
+
+## Prototype-specific limitation
+
+The initial `/simulate` endpoint is a deliberately exposed test interface. An API caller supplies `external_document` and `mode`, so that endpoint **does not establish authenticated provenance** and must not be used as a production security boundary. A future gateway must derive `TrustedContext` from its own integration state rather than trusting claims contained in documents or other arbitrary client-supplied metadata.
+
+Our new typed route contract prevents a planned `continue` route from omitting the set of guards that policy says is required. It does **not** establish whether that requirement set is complete, whether controls actually ran or whether the LLM's response is safe.
