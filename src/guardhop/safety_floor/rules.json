@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "Demonstration policy for the routing simulator",
+  "external_document": {
+    "required_guards": [
+      "injection"
+    ]
+  }
+}

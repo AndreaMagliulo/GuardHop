@@ -55,3 +55,14 @@ A missing mandatory guard, invalid guard ID, provider failure or timeout must bl
 5. How to separate attacker routing success from end-to-end model response safety.
 
 See `docs/decisions/0001-modular-prototype.md` and `docs/threat-model.md`.
+
+
+## Proposed source tree (work in progress)
+
+The repository is being reorganized under `src/guardhop/` into `core/`, `router/`, `safety_floor/`, `guards/`, `llm/`, `output_check/` and `evaluation/`. These are **modules inside one application**, not independently deployed microservices.
+
+The route validator belongs to `safety_floor/` rather than `router/`: the router's proposal must not be authoritative. The real execution engine, risk classifier and LLM integration are not implemented by this reorganization.
+
+Old `api.py`, `models.py` and `policy.py` imports are kept temporarily for compatibility; new code should use `main.py` and the packages above.
+
+See `docs/development-workflow.md` for ownership and integration steps.
