@@ -54,7 +54,7 @@ def test_existing_simulation_endpoint_still_available():
     assert response.status_code == 200
     assert response.json()["llm_called"] is False
     
-    %% test aggiunti
+% test aggiunti
 
 
 def test_chat_mock_missing_prompt_returns_422() -> None:
