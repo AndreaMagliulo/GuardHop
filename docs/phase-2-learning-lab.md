@@ -5,6 +5,28 @@
 **Base:** `main` a partire da `3d30ae9d65ebf39e8ecf0f5280a087f424dcb240` (oppure il suo successore una volta integrata questa PR).  
 **Ambito di sicurezza:** `/simulate` pianifica soltanto; `/v1/chat` è mock; `run_guarded_request()` è un harness interno con fake nei test. Nessun detector validato, nessun LLM di produzione, nessun controllo output attivo.
 
+## Teoria essenziale prima degli esercizi
+
+**Architettura vs design vs codice.** Nel corso SAPD l'architettura riguarda responsabilità, componenti e connettori, confini di fiducia e attributi di qualità. Il design organizza interfacce/pattern all'interno di queste scelte; il codice è la realizzazione concreta. In GuardHop, separare Router e Policy Engine è una scelta architetturale; usare protocolli e dependency injection supporta quella separazione.
+
+**Monolite modulare.** I package in `src/guardhop/` sono confini logici di un solo backend FastAPI. Non sono microservizi; il vantaggio è un deploy semplice e test ripetibili, al prezzo di minor indipendenza del rilascio dei moduli.
+
+**Contratto e fonte di fiducia.** Pydantic verifica struttura e limiti, ma non verifica da dove proviene un campo. `TrustedContext` deve essere costruito da una futura integrazione server affidabile. La sola presenza di `external_document` nella simulazione è input del chiamante.
+
+**Tre insiemi diversi.** `proposed_guards` è il consiglio del Router; `required_guards` viene dalla policy; `selected_guards` è il piano approvato. In Robust l'idea locale è `selected = proposed ∪ required`. Nell'Executor `attempted_guards` registra i controlli che si è cercato di eseguire; `guard_results` ne registra gli esiti. Un controllo pianificato non equivale a uno eseguito.
+
+**Fail-closed.** Un guardrail mancante, un BLOCK, ERROR, TIMEOUT, un'eccezione o un risultato inconsistente non diventa PASS. L'Executor ferma l'esecuzione e l'LLM test non viene chiamato. Questa è una proprietà del flusso sotto la policy configurata, non una garanzia generale di sicurezza.
+
+**Async e timeout.** `async def` consente interfacce compatibili con operazioni asincrone; `asyncio.wait_for` definisce un limite di attesa; `perf_counter` misura il tempo trascorso dall'Executor, distinto dai tempi dichiarati dal fake. Un timeout di un test non rappresenta la latenza reale di un modello.
+
+**Pattern: ciò che c'è e ciò che manca.** Il flusso sequenziale somiglia a una pipeline; la Dependency Injection consente fake e sostituzioni; i `typing.Protocol` definiscono contratti. Le modalità Static/Naive/Robust sono ancora rami condizionali (non classi Strategy formali); il vero Adapter per Ollama/Gemini e l'Output Checker restano da sviluppare.
+
+**Quality attributes e verifica.** Testabilità e modificabilità sono motivate dalle interfacce; affidabilità del flusso e Safety Floor sono verificate con test fake; latenza, detection rate, false positive e robustezza contro attaccanti devono essere misurati su detector e dati reali, non stimati dai test di questa fase.
+
+**Metodo di studio comune.** Prima di eseguire ogni comando, scrivete una previsione; dopo, confrontate l'output reale e annotate dove il codice giustifica il risultato. Non alterate `main` e non confondete il risultato atteso del laboratorio con una promessa di protezione.
+
+---
+
 ## Regole condivise
 
 1. Ognuno completa **tutti e sei** gli esercizi sulla propria copia locale; non quattro implementazioni separate.
