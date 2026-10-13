@@ -1,5 +1,10 @@
 # Related work — initial reading list
 
+> **Versione estesa disponibile.** La rassegna revisionata di ottobre 2026, con **19 lavori**, confronto critico, modello di minaccia, ipotesi GuardHop e protocollo sperimentale proposto, è in [Stato dell'arte - ottobre 2026](state-of-the-art.md).
+> La rassegna rimane **selettiva** (non una systematic review esaustiva). L'inserimento nella repository non equivale alla consegna ufficiale del report ai referenti del corso né all'approvazione della proposta progettuale.
+>
+> La tabella sottostante è la **prima shortlist storica** e non va presentata come documento completo o versione più aggiornata.
+
 This is a starting point for the November state-of-the-art report, not a completed systematic literature review.
 
 | Work | Main contribution | What it means for GuardHop |
