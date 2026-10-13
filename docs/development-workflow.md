@@ -17,11 +17,15 @@ conoscano ogni dettaglio: servono rotazione dei ruoli e verifiche individuali.
 4. Creare **un branch nuovo per la sessione** partendo da `main`
    aggiornato. Il primo task comune è la Issue #9.
 
-I branch `feat/gateway-llm`, `feat/risk-router`, `feat/guards-policy` e
+I branch `feat/gateway-llm`, `feat/risk-router` e
 `test/attack-evaluation` erano stati creati per un'organizzazione parallela.
-**Non usarli per il nuovo workflow Mob**: partono da una versione precedente
-all'integrazione delle PR e rischiano di includere cambiamenti non voluti.
-Restano in repository finche non verificate che nessuno ci abbia lavorato.
+Non usarli per i nuovi task Mob, perche partono da versioni precedenti.
+
+**Il branch `feat/guards-policy` contiene invece un commit di un collega.**
+Non cancellarlo, non forzarlo e non sovrascriverlo. La proposta di
+`security_policies.yaml` viene completata nel branch separato
+`feat/safety-floor-yaml-integration`, mantenendo il commit originale
+nella storia Git. Richiedere una review al collega prima del merge.
 
 ## Regole pratiche per ogni sessione
 

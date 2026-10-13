@@ -1,0 +1,9 @@
+# GuardHop - Safety Floor policies (v1).
+# Source of truth for the routing SIMULATION; real guard execution is not wired.
+# /simulate infers external-document presence from a caller-controlled field:
+# this is NOT authenticated provenance and not a production protection rule.
+version: 1
+
+external_document:
+  required_guards:
+    - injection

@@ -86,6 +86,13 @@ Try the `POST /simulate` endpoint with this example:
 
 Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
+
+ 
+The policy configuration is versioned in
+[`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
+The simulator validates that file before routing. Invalid configuration raises
+an error; this does not mean that any guardrail is executed.
+
 The `POST /v1/chat` endpoint is also available as a **mock only**:
 
 ```bash

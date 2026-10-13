@@ -1,8 +1,5 @@
 """Regression tests for the layout migration and the policy boundary."""
 
-import json
-from importlib.resources import files
-
 from fastapi.testclient import TestClient
 
 from guardhop.api import app as legacy_app
@@ -10,6 +7,7 @@ from guardhop.core.models import SimulationRequest
 from guardhop.main import app
 from guardhop.models import SimulationRequest as LegacySimulationRequest
 from guardhop.router import propose_guards
+from guardhop.safety_floor.config import load_policies
 from guardhop.safety_floor.route_validator import enforce_required_guards
 
 
@@ -26,8 +24,8 @@ def test_router_package_import_is_compatible():
 
 
 def test_server_side_policy_file_requires_injection_for_external_documents():
-    policy = json.loads(files("guardhop.safety_floor").joinpath("rules.json").read_text())
-    assert "injection" in policy["external_document"]["required_guards"]
+    policy = load_policies()
+    assert "injection" in policy.external_document.required_guards
 
 
 def test_robust_validator_preserves_required_guards():

@@ -82,3 +82,21 @@ flowchart TD
 ```
 
 The current `/simulate` endpoint **does not** implement `GuardResult` execution. Its caller-controlled document field demonstrates a rule based on field presence but does not authenticate document origin. Provenance enforcement belongs in the future gateway integration.
+
+
+## Safety Floor policy configuration (proposed)
+
+The policy file is `src/guardhop/safety_floor/security_policies.yaml`, kept
+under version control and parsed with `yaml.safe_load`. A Pydantic schema
+validates its version, guard names and required fields; invalid policies do
+not silently turn into an empty list of required checks.
+
+The first rule requires `injection` whenever the trusted integration
+marks a document as external. For `/simulate`, only the *presence of the
+caller-supplied document field* is checked: source provenance is not yet
+authenticated. The file replaces the earlier demonstration `rules.json`,
+so there is only one active policy configuration.
+
+This change does **not** execute the selected injection guard or make the
+simulator safe for production. Missing guard instances, failures and timeouts
+must be handled in the later Guard Executor milestone.
