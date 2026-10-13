@@ -58,3 +58,12 @@ def test_chat_mock_missing_prompt_returns_422() -> None:
     """Verifica che una richiesta priva del campo 'prompt' venga rifiutata con codice 422."""
     response = client.post("/v1/chat", json={"external_document": "Test senza prompt"})
     assert response.status_code == 422
+
+def test_chat_rejects_missing_prompt():
+    response = client.post("/v1/chat", json={})
+    assert response.status_code == 422
+
+def test_chat_rejects_prompt_exceeding_max_length():
+    prompt = "a" * 10_001
+    response = client.post("/v1/chat", json={"prompt": prompt})
+    assert response.status_code == 422
