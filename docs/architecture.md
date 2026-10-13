@@ -23,7 +23,7 @@ Client
   -> Gateway (assign trusted provenance)
   -> Router (proposed guard IDs)
   -> Policy validator (mandatory guards + failure policy)
-  -> Guard executor (not implemented yet)
+  -> Guard executor (internal harness only; fake guards in tests)
   -> LLM adapter (not implemented yet)
   -> Output validation (not implemented yet)
   -> Client
@@ -33,11 +33,11 @@ Client
 
 For a request containing an `external_document`, the integration marks it as untrusted content and requires the `injection` guard. The router may propose more checks; it cannot remove that requirement in robust mode.
 
-**Important limitation:** the current prototype only *selects* routes; it does not run the guards. Consequently the policy enforces a routing invariant, **not a security guarantee**.
+**Important limitation:** `/simulate` only *selects* routes; `/v1/chat` remains mock. Separately, the internal `run_guarded_request()` harness can execute injected `SecurityGuard` objects via `GuardExecutor` (PR #13), with synthetic test doubles and no production detector. The configured policy protects the **route and execution invariants**, not detection effectiveness or end-to-end security.
 
-### Failure behavior intended for the real runtime
+### Failure behavior implemented in the internal harness
 
-A missing mandatory guard, invalid guard ID, provider failure or timeout must block processing or trigger a reviewed safe fallback. This will be tested when guard execution is implemented.
+`ConfiguredPolicyEngine` blocks unavailable selected guards. `GuardExecutor` stops on a missing check, `BLOCK`, `ERROR`, `TIMEOUT`, exceptions or inconsistent results; only explicit `PASS` permits the next step. `run_guarded_request()` also blocks on router, policy and optional test-provider errors. These failure paths are covered by **fake-based unit tests**. Production detector/provider behavior and safe fallbacks still require separate implementation and evaluation.
 
 ## Architecture and SAPD
 
@@ -57,11 +57,11 @@ A missing mandatory guard, invalid guard ID, provider failure or timeout must bl
 See `docs/decisions/0001-modular-prototype.md` and `docs/threat-model.md`.
 
 
-## Proposed source tree (work in progress)
+## Modular source tree
 
-The repository is being reorganized under `src/guardhop/` into `core/`, `router/`, `safety_floor/`, `guards/`, `llm/`, `output_check/` and `evaluation/`. These are **modules inside one application**, not independently deployed microservices.
+The repository is organized under `src/guardhop/` into `core/`, `router/`, `safety_floor/`, `guards/`, `llm/`, `output_check/` and `evaluation/`. These are **modules inside one application**, not independently deployed microservices.
 
-The route validator belongs to `safety_floor/` rather than `router/`: the router's proposal must not be authoritative. The real execution engine, risk classifier and LLM integration are not implemented by this reorganization.
+The route validator belongs to `safety_floor/` rather than `router/`: the router's proposal must not be authoritative. An internal execution engine now exists in `guards/executor.py`; risk classifiers, real guard implementations and production LLM integration remain future work.
 
 Old `api.py`, `models.py` and `policy.py` imports are kept temporarily for compatibility; new code should use `main.py` and the packages above.
 
@@ -76,7 +76,7 @@ flowchart TD
     A[Gateway and trusted source metadata] --> B[Security router]
     A --> C[Policy engine]
     B -->|Proposed route| C
-    C -->|Validated selection or block| D[Guard executor - planned]
+    C -->|Validated selection or block| D[Guard executor - internal harness]
     D -->|Only if all required guards pass| E[LLM adapter - planned]
     E --> F[Output check - planned]
 ```
@@ -98,5 +98,25 @@ authenticated. The file replaces the earlier demonstration `rules.json`,
 so there is only one active policy configuration.
 
 This change does **not** execute the selected injection guard or make the
-simulator safe for production. Missing guard instances, failures and timeouts
-must be handled in the later Guard Executor milestone.
+simulator safe for production. The internal Executor (PR #13) now handles
+missing instances, failures and timeouts **when test or future guards are
+injected**; no real detector is registered by default.
+
+## Unresolved order-of-checks decision
+
+The group proposal depicts **mandatory checks before risk assessment**.
+The present internal harness instead follows **router proposal → independent
+policy validation → execution of mandatory and selected controls → optional
+fake/model call**. In both cases mandatory checks must pass before model
+invocation, but the actual execution ordering and latency differ. This is
+an architectural trade-off to discuss and record in an ADR with the group
+and course contacts; do not claim the two flows are identical or that this
+ordering has been formally approved.
+
+**Trust boundary:** `TrustedContext` is currently a typed input to the harness,
+not proof of trusted document provenance. A future server integration must
+create it from trustworthy acquisition metadata rather than client-provided
+claims. Currently a request without an external-document flag may legitimately
+select no mandatory guards under the narrowly scoped YAML policy; policy
+coverage is therefore another explicit design decision, not a measured
+security guarantee.
