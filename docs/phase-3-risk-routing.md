@@ -1,6 +1,6 @@
 # Phase 3 — Deterministic risk profiling and routing
 
-**Status:** research prototype; merge only after CI and peer review.
+**Status:** experimental routing prototype; passing CI demonstrates software behavior on synthetic tests, not production security. Independent peer review remains valuable and must not be claimed unless recorded.
 
 ## Purpose
 
