@@ -5,8 +5,8 @@ presence is caller-controlled in /simulate; production provenance will require
 a trusted integration before these rules can be treated as enforceable.
 """
 
-from guardhop.core.models import GuardName, SimulationRequest, SimulationResult
-from guardhop.router.security_router import ALL_GUARDS, propose_guards
+from guardhop.core.models import GuardInput, GuardName, SimulationRequest, SimulationResult
+from guardhop.router.security_router import ALL_GUARDS, propose_for_input
 from guardhop.safety_floor.config import load_policies
 from guardhop.safety_floor.route_validator import enforce_required_guards
 
@@ -21,7 +21,9 @@ def _required_for_simulation(has_external_document: bool) -> set[GuardName]:
 
 
 def simulate_route(request: SimulationRequest) -> SimulationResult:
-    proposed = propose_guards(request.prompt)
+    proposed = set(propose_for_input(GuardInput(
+        prompt=request.prompt, external_document=request.external_document
+    )).guards)
     required = _required_for_simulation(request.external_document is not None)
 
     explanation: list[str] = [
