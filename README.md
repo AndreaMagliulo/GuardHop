@@ -48,9 +48,11 @@ We are starting with a **modular FastAPI application**, not a collection of sepa
 
 ## Current status
 
-**Early prototype — routing simulation only.**
+**Early research prototype — simulated public API plus an internal orchestration harness.**
 
-At the moment, the API can show which checks a simple mock router proposes and how the policy engine changes that selection. It does **not** run real guardrails, send requests to an LLM or provide actual security protection yet.
+The public API shows which checks a keyword-based mock router proposes and how the policy engine changes that selection. `POST /simulate` does **not** execute guards or invoke an LLM; `POST /v1/chat` validates input and returns a clearly labeled mock response.
+
+An **internal, test-only** `run_guarded_request()` harness (PRs #12 and #13) additionally evaluates server-side YAML policy, executes registered asynchronous guards through `GuardExecutor`, and optionally calls an injected fake model after all selected checks pass. Its unit tests use **fake detectors**; no validated detector, trusted document-ingestion integration, output checker or production LLM adapter is connected. This is not an operational security gateway.
 
 We plan to integrate existing security models (possibly through Hugging Face) and try a local LLM via Ollama or an external Gemini API adapter later. Those choices are not final.
 
@@ -90,8 +92,9 @@ Change `mode` to `naive` or `static` and compare the proposed and selected check
  
 The policy configuration is versioned in
 [`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
-The simulator validates that file before routing. Invalid configuration raises
-an error; this does not mean that any guardrail is executed.
+Both the simulator and the internal policy engine read and validate this file.
+Invalid configuration raises an error rather than silently disabling requirements;
+in the simulator, this still does **not** mean that any guardrail is executed.
 
 The `POST /v1/chat` endpoint is also available as a **mock only**:
 
@@ -115,10 +118,10 @@ python -m pytest
 ```text
 src/guardhop/
   main.py             FastAPI entrypoint
-  core/               Data models and simulation pipeline
+  core/               Typed contracts, simulation, internal test harness
   router/             Risk assessment and route proposal
   safety_floor/       Policy rules and route validation
-  guards/             Planned detectors and execution
+  guards/             Working executor; detector implementations pending
   llm/                Planned Ollama / Gemini adapter
   output_check/       Planned response checks
   evaluation/         Planned telemetry and benchmarks
@@ -126,7 +129,7 @@ tests/                Automated tests
 docs/                 Architecture and team workflow
 ```
 
-See [the architecture notes](docs/architecture.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
+See [the architecture notes](docs/architecture.md), [internal guard-execution harness](docs/guard-execution-harness.md), [Fase 2 laboratory](docs/phase-2-learning-lab.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
 
 ## Team workflow
 
@@ -136,7 +139,7 @@ The [team workflow](docs/development-workflow.md) explains how we work, and the
 
 ## Next steps
 
-- Connect the current mock API to an enforced security pipeline, after review of guard execution and failure handling.
+- Connect HTTP to a real guarded pipeline only after adding and evaluating detectors, trusted source provenance, a provider adapter and output checks.
 - Integrate the first real security checks and define their failure behavior.
 - Build a small, labeled set of normal and adversarial requests.
 - Compare the three approaches using routing errors, security outcomes and latency.

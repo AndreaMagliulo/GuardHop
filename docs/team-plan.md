@@ -6,13 +6,20 @@ sono **milestone di sviluppo**, non quattro sottoprogetti o branch permanenti.
 | Tappa | Lavoro comune | Verifica prima di passare oltre |
 | --- | --- | --- |
 | 0. Base condivisa (completata) | Layout e contratti integrati dalle PR #7 e #6 | CI verde e contratti definiti in `core/models.py` |
-| 1. Schemi e API | Schemi Pydantic, endpoint `/v1/chat` con risposta **mock**, `/simulate` invariato | Richiesta valida/non valida, output dichiarato mock, avvio Docker |
-| 2. Safety Floor | Regole JSON basate su contesto attendibile; validatore indipendente dal router | Nessuna route approvata senza i controlli obbligatori; caso di blocco testato |
+| 1. Schemi e API (integrata) | Schemi Pydantic, endpoint `/v1/chat` con risposta **mock**, `/simulate` invariato (PR #11) | Richiesta valida/non valida, output dichiarato mock, avvio Docker |
+| 2. Safety Floor (harness integrato) | Policy **YAML** versionata (PR #12), `ConfiguredPolicyEngine` e `GuardExecutor` con fake di test (PR #13); `TrustedContext` da fonte attendibile **ancora da integrare** | I test interni verificano controlli mandatory, guard mancanti, blocchi, timeout ed errori; `/v1/chat` resta mock |
 | 3. Risk profiler e Router | Prima strategia riproducibile di proposta multi-etichetta; segnali di rischio e fallback | Proposte coerenti, route incomplete corrette; nessuna confidenza fittizia |
-| 4. Guardrail reali | Interfaccia `SecurityGuard`, Executor, un detector reale poi un secondo; log, timeout | Ogni guard produce esito reale; failure test fail-closed |
+| 4. Guardrail reali | Riutilizzare `SecurityGuard` e l'Executor **già presente**; integrare e valutare un detector reale poi un secondo; telemetria e timeout | Ogni guard produce esito reale; failure test fail-closed |
 | 5. LLM e output | Adapter Ollama (se hardware disponibile), Gemini opzionale; controllo output secondo policy | Solo richieste autorizzate arrivano al modello; rifiuti provider separati |
 | 6. Tre baseline e attacchi | Static, Naive, Robust sugli stessi controlli e dataset etichettato | Under-routing, over-routing, esiti, p50/p95, risorse e limiti |
 | 7. Demo e rifinitura | Dashboard semplice se c'e tempo, Docker, documentazione e report | Demo ripetibile e artefatti finali coerenti |
+
+**Nota di ambito:** le 'Fasi 1 e 2' del laboratorio didattico non
+coincidono esattamente con i numeri di questa roadmap. La Fase 2 didattica
+riguarda configurazione, decisione ed esecuzione **interna di test**, non
+l'integrazione di rilevatori o LLM reali. Consultare
+[il laboratorio Fase 2](phase-2-learning-lab.md) e
+[la guida all'harness](guard-execution-harness.md).
 
 La selezione Static/Naive/Robust esiste gia come **simulazione**; alla tappa 6
 va collegata all'esecuzione di controlli reali senza cambiare le condizioni
