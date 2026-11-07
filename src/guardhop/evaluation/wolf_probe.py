@@ -84,21 +84,24 @@ def select_balanced(records: list[dict[str, Any]], limit: int) -> list[dict[str,
 
 
 def injection_probability(logits: Any) -> float:
-    """Return P(INJECTION, id 1) from a finite 2-class logits vector."""
-    import numpy as np
-
-    values = np.asarray(logits, dtype=np.float64)
-    if values.shape == (1, 2):
+    """Return class-1 softmax without importing optional ML dependencies in CI."""
+    values = logits.tolist() if hasattr(logits, "tolist") else logits
+    if isinstance(values, (list, tuple)) and len(values) == 1 and isinstance(values[0], (list, tuple)):
         values = values[0]
-    if values.shape != (2,) or not np.all(np.isfinite(values)):
+    if not isinstance(values, (list, tuple)) or len(values) != 2:
         raise ValueError("Detector returned invalid binary logits")
-    shifted = values - np.max(values)
-    probs = np.exp(shifted)
-    score = float(probs[1] / probs.sum())
-    if not math.isfinite(score) or score < 0 or score > 1:
+    try:
+        first, second = (float(item) for item in values)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("Detector returned invalid binary logits") from error
+    if not math.isfinite(first) or not math.isfinite(second):
+        raise ValueError("Detector returned invalid binary logits")
+    largest = max(first, second)
+    benign, injection = math.exp(first - largest), math.exp(second - largest)
+    score = injection / (benign + injection)
+    if not math.isfinite(score) or not 0.0 <= score <= 1.0:
         raise ValueError("Detector returned invalid probability")
     return score
-
 
 def _download_exact_variant(revision: str) -> tuple[Path, str]:
     """Resolve one revision, then download only tokenizer/config and FP32 ONNX."""
