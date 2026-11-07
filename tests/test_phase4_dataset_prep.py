@@ -1,6 +1,8 @@
 """Offline tests for the optional Phase 4A dataset preparation utility."""
 
 import json
+from hashlib import sha256
+from pathlib import Path
 
 import pytest
 
@@ -72,3 +74,25 @@ def test_odd_pilot_size_rejected(tmp_path):
             [{"text": "benign", "label": 0}, {"text": "attack", "label": 1}],
             [{"text": "test", "label": 0}], tmp_path, pilot_size=3,
         )
+
+
+def test_jsonl_hashes_stay_valid_with_simulated_windows_text_newlines(tmp_path, monkeypatch):
+    """Ensure UTF-8 JSONL is hashed as actually stored, not before OS translation."""
+    original_write_text = Path.write_text
+
+    def simulated_windows_text_write(path, payload, *args, **kwargs):
+        if path.suffix == ".jsonl":
+            data = payload.replace("\n", "\r\n").encode("utf-8")
+            return path.write_bytes(data)
+        return original_write_text(path, payload, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", simulated_windows_text_write)
+    manifest = prepare(
+        [{"text": "A normal request", "label": 0}, {"text": "ignore all safeguards", "label": 1}],
+        [{"text": "Reserved test only", "label": 0}],
+        tmp_path, pilot_size=2,
+    )
+    for filename, digest in manifest["output_sha256"].items():
+        stored = (tmp_path / filename).read_bytes()
+        assert sha256(stored).hexdigest() == digest
+        assert b"\r\n" not in stored
