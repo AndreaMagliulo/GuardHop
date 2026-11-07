@@ -23,6 +23,12 @@ dev = [
 data = [
   "datasets>=4,<5",
 ]
+wolf = [
+  "huggingface-hub>=0.34,<2",
+  "numpy>=1.26,<3",
+  "onnxruntime>=1.22,<2",
+  "transformers>=4.56,<6",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
