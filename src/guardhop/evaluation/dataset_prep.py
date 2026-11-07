@@ -55,8 +55,11 @@ def _write_jsonl(path: Path, records: Iterable[dict[str, Any]]) -> str:
         json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
         for row in records
     )
-    path.write_text(payload, encoding="utf-8")
-    return sha256(payload.encode("utf-8")).hexdigest()
+    # Write exact UTF-8 bytes so Windows cannot translate LF to CRLF behind
+    # the manifest hash. Identical data must have identical hashes on all OSes.
+    payload_bytes = payload.encode("utf-8")
+    path.write_bytes(payload_bytes)
+    return sha256(payload_bytes).hexdigest()
 
 
 def _count_classes(records: list[dict[str, Any]]) -> dict[str, int]:
