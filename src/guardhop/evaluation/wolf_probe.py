@@ -21,7 +21,11 @@ from time import perf_counter
 from typing import Any
 
 MODEL_ID = "patronus-studio/wolf-defender-prompt-injection-small"
-MODEL_FILE = "onnx/onnx_fp32/model.onnx"
+MODEL_FILES = {
+    "fp32": "onnx/onnx_fp32/model.onnx",
+    "edge-int8-int4": "onnx/int8_int4_embeddings/model.onnx",
+}
+MODEL_FILE = MODEL_FILES["fp32"]  # Legacy default; existing Mac reports remain unchanged.
 TOKEN_LIMIT = 2048
 DEFAULT_PILOT = Path("local-results/datasets/phase4a/injection/pilot-dev.jsonl")
 DEFAULT_REPORT = Path("local-results/measurements/phase4a/wolf-small-fp32")
@@ -103,10 +107,12 @@ def injection_probability(logits: Any) -> float:
         raise ValueError("Detector returned invalid probability")
     return score
 
-def _download_exact_variant(revision: str) -> tuple[Path, str]:
+def _download_exact_variant(revision: str, model_file: str = MODEL_FILE) -> tuple[Path, str]:
     """Resolve one revision, then download only tokenizer/config and FP32 ONNX."""
     from huggingface_hub import HfApi, snapshot_download
 
+    if model_file not in MODEL_FILES.values():
+        raise ValueError("Unapproved model file variant")
     info = HfApi().model_info(repo_id=MODEL_ID, revision=revision)
     sha = info.sha
     if not isinstance(sha, str) or len(sha) != 40:
@@ -115,14 +121,14 @@ def _download_exact_variant(revision: str) -> tuple[Path, str]:
         repo_id=MODEL_ID,
         revision=sha,
         allow_patterns=[
-            MODEL_FILE,
+            model_file,
             "config.json",
             "tokenizer.json",
             "tokenizer_config.json",
             "special_tokens_map.json",
         ],
     ))
-    required = [MODEL_FILE, "config.json", "tokenizer.json", "tokenizer_config.json"]
+    required = [model_file, "config.json", "tokenizer.json", "tokenizer_config.json"]
     for name in required:
         if not (snapshot / name).is_file():
             raise FileNotFoundError(f"Required model artifact is missing: {name}")
@@ -137,9 +143,15 @@ def _download_exact_variant(revision: str) -> tuple[Path, str]:
     return snapshot, sha
 
 
-def run(limit: int, revision: str, threads: int, output_dir: Path) -> dict[str, Any]:
+def run(
+    limit: int, revision: str, threads: int, output_dir: Path,
+    variant: str = "fp32",
+) -> dict[str, Any]:
     if threads < 1 or threads > 16:
         raise ValueError("--threads must be between 1 and 16")
+    if variant not in MODEL_FILES:
+        raise ValueError("Unsupported ONNX variant")
+    model_file = MODEL_FILES[variant]
     selected, upstream = read_train_pilot()
     records = select_balanced(selected, limit)
 
@@ -151,12 +163,12 @@ def run(limit: int, revision: str, threads: int, output_dir: Path) -> dict[str, 
         raise RuntimeError('Install optional dependencies: python -m pip install -e ".[dev,data,wolf]"') from error
 
     start_loading = perf_counter()
-    snapshot, model_sha = _download_exact_variant(revision)
+    snapshot, model_sha = _download_exact_variant(revision, model_file=model_file)
     tokenizer = AutoTokenizer.from_pretrained(str(snapshot), local_files_only=True, trust_remote_code=False)
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = threads
     session = ort.InferenceSession(
-        str(snapshot / MODEL_FILE),
+        str(snapshot / model_file),
         sess_options=opts,
         providers=["CPUExecutionProvider"],
     )
@@ -196,9 +208,10 @@ def run(limit: int, revision: str, threads: int, output_dir: Path) -> dict[str, 
         "status": "diagnostic_smoke_only_not_independent_accuracy",
         "model_id": MODEL_ID,
         "model_revision_sha": model_sha,
-        "model_artifact": MODEL_FILE,
-        "model_artifact_size_bytes": (snapshot / MODEL_FILE).stat().st_size,
-        "model_artifact_sha256": sha256_file(snapshot / MODEL_FILE),
+        "model_variant": variant,
+        "model_artifact": model_file,
+        "model_artifact_size_bytes": (snapshot / model_file).stat().st_size,
+        "model_artifact_sha256": sha256_file(snapshot / model_file),
         "device": "CPUExecutionProvider",
         "num_threads": threads,
         "token_window_max": TOKEN_LIMIT,
@@ -246,20 +259,28 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=6, help="Even number: small balanced subset of train pilot")
     parser.add_argument("--revision", default="main", help="Source model ref; exact SHA printed and recorded")
     parser.add_argument("--threads", type=int, default=2)
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_REPORT)
+    parser.add_argument(
+        "--variant", choices=tuple(MODEL_FILES), default="fp32",
+        help="Exact ONNX artifact; default FP32 preserves prior behavior",
+    )
+    parser.add_argument("--out-dir", type=Path, default=None)
     args = parser.parse_args()
     try:
-        report = run(args.limit, args.revision, args.threads, args.out_dir)
+        output_dir = args.out_dir or (
+            DEFAULT_REPORT if args.variant == "fp32"
+            else Path("local-results/measurements/phase4a/wolf-small-edge-int8-int4")
+        )
+        report = run(args.limit, args.revision, args.threads, output_dir, variant=args.variant)
     except (OSError, ValueError, RuntimeError, ImportError, PackageNotFoundError) as error:
         parser.exit(1, f"Wolf ONNX diagnostic failed: {error}\n")
-    print("Wolf Defender Small v2 | ONNX FP32 CPU-only diagnostic")
+    print(f"Wolf Defender Small v2 | ONNX {args.variant} CPU-only diagnostic")
     print(f"Model resolved to commit: {report['model_revision_sha']}")
     print(f"Rows scored from train pilot: {report['subset_count']}")
     print(f"Predictions: {report['subset_prediction_counts']}")
     print(f"Matches publisher labels: {report['subset_matches_upstream_labels']}/{report['subset_count']} (diagnostic only)")
     print(f"Median inference per text: {report['median_inference_ms']} ms (warm-up not isolated)")
     print(f"Model load: {report['model_load_ms']} ms")
-    print(f"Metadata-only report: {args.out_dir / 'manifest.json'}")
+    print(f"Metadata-only report: {output_dir / 'manifest.json'}")
     print("No independent accuracy claim; no test split accessed; no live GuardExecutor integration.")
 
 
