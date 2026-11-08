@@ -88,3 +88,19 @@ def test_duplicate_case_id_cannot_be_selected():
     ]
     with pytest.raises(ValueError, match="Duplicate"):
         select_balanced(rows, 2)
+
+
+
+def test_small_edge_variants_are_explicitly_allowlisted():
+    from guardhop.evaluation.wolf_probe import MODEL_FILES
+
+    assert MODEL_FILES == {
+        "fp32": "onnx/onnx_fp32/model.onnx",
+        "edge-int8-int4": "onnx/int8_int4_embeddings/model.onnx",
+    }
+
+
+def test_legacy_fp32_path_does_not_change():
+    from guardhop.evaluation.wolf_probe import MODEL_FILE, MODEL_FILES
+
+    assert MODEL_FILE == MODEL_FILES["fp32"]
