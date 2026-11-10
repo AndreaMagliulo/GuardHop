@@ -1,0 +1,151 @@
+"""Opt-in Wolf Defender Small ONNX injection guard for the internal harness.
+
+Not wired to HTTP. Model loading is explicit; imports have no network effects.
+Classifier outputs are uncalibrated signals, not authentication or a safety proof.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import re
+from collections.abc import Callable
+from time import perf_counter
+from typing import Any
+
+from guardhop.core.models import GuardInput, GuardResult, GuardVerdict
+from guardhop.evaluation.wolf_probe import (
+    MODEL_FILES, TOKEN_LIMIT, _download_exact_variant, injection_probability,
+)
+
+# This SHA was captured from the first Mac M5 probe. Explicitly pin in tests.
+DEFAULT_WOLF_SHA = "e311bc5648fa2c86ca637e6db819e68fc0bb5ccd"
+_SHA40 = re.compile(r"[0-9a-f]{40}\Z")
+
+
+class WolfOnnxScorer:
+    """Reusable synchronous CPU scorer; load deliberately before requests.
+
+    ``__call__`` may be run on a worker thread by WolfInjectionGuard. ONNX
+    Runtime execution is not terminated by cancelling that Python thread;
+    timeouts block the request but are not hard compute deadlines.
+    """
+
+    def __init__(self, tokenizer: Any, session: Any, revision: str, *, max_tokens: int = TOKEN_LIMIT) -> None:
+        if not _SHA40.fullmatch(revision):
+            raise ValueError("model revision must be a pinned 40-character lowercase SHA")
+        if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or not 1 <= max_tokens <= TOKEN_LIMIT:
+            raise ValueError("max_tokens must be between 1 and TOKEN_LIMIT")
+        if session.get_providers() != ["CPUExecutionProvider"]:
+            raise ValueError("CPUExecutionProvider must be the sole provider")
+        required_inputs = {item.name for item in session.get_inputs()}
+        if not required_inputs or "input_ids" not in required_inputs:
+            raise ValueError("ONNX signature must contain input_ids")
+        self.tokenizer = tokenizer
+        self.session = session
+        self.revision = revision
+        self.max_tokens = max_tokens
+        self.required_inputs = required_inputs
+
+    @classmethod
+    def load(
+        cls, *, revision: str = DEFAULT_WOLF_SHA, variant: str = "fp32",
+        threads: int = 2,
+    ) -> "WolfOnnxScorer":
+        """Explicitly fetch a pinned ONNX graph and create a CPU-only session."""
+        if not _SHA40.fullmatch(revision):
+            raise ValueError("model revision must be a pinned full SHA")
+        if variant not in MODEL_FILES:
+            raise ValueError("unapproved Wolf ONNX variant")
+        if not isinstance(threads, int) or isinstance(threads, bool) or not 1 <= threads <= 16:
+            raise ValueError("threads must be an integer between 1 and 16")
+        # Do not require optional ML packages for default API, Docker or CI.
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+
+        model_file = MODEL_FILES[variant]
+        snapshot, model_sha = _download_exact_variant(revision, model_file=model_file)
+        if model_sha != revision:
+            raise ValueError("resolved model revision differs from pinned revision")
+        tokenizer = AutoTokenizer.from_pretrained(
+            str(snapshot), local_files_only=True, trust_remote_code=False,
+        )
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = threads
+        session = ort.InferenceSession(
+            str(snapshot / model_file), sess_options=options,
+            providers=["CPUExecutionProvider"],
+        )
+        return cls(tokenizer, session, model_sha)
+
+    def __call__(self, text: str) -> float:
+        """Score complete text or refuse it; never truncate silently."""
+        import numpy as np
+
+        encoded = self.tokenizer(text, truncation=False, return_tensors="np")
+        token_count = int(encoded["input_ids"].shape[-1])
+        if token_count > self.max_tokens:
+            raise ValueError("input exceeds the supported ONNX token window")
+        supplied_inputs = {
+            key: np.asarray(value, dtype=np.int64)
+            for key, value in encoded.items() if key in self.required_inputs
+        }
+        if set(supplied_inputs) != self.required_inputs:
+            raise ValueError("tokenizer outputs do not match ONNX inputs")
+        logits = self.session.run(None, supplied_inputs)[0]
+        return injection_probability(logits)
+
+
+class WolfInjectionGuard:
+    """SecurityGuard adapter for a preloaded CPU scorer.
+
+    Any detector failure returns ERROR, which GuardExecutor treats as block.
+    The 0.5 decision cutoff is diagnostic until calibrated independently.
+    """
+
+    guard_name = "injection"
+
+    def __init__(self, scorer: Callable[[str], float], *, threshold: float = 0.5) -> None:
+        if not callable(scorer):
+            raise ValueError("a callable scorer is required")
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or not 0 < threshold < 1:
+            raise ValueError("threshold must be a finite value strictly between zero and one")
+        self._scorer = scorer
+        self.threshold = float(threshold)
+
+    async def evaluate(self, content: GuardInput) -> GuardResult:
+        started = perf_counter()
+        scores: list[float] = []
+        for text in (content.prompt, content.external_document):
+            if text is None:
+                continue
+            try:
+                # Explicitly keep CPU ONNX inference off the FastAPI event loop.
+                # A cancelled to_thread still runs to completion in its worker;
+                # this is a non-production boundary requiring process isolation.
+                value = await asyncio.to_thread(self._scorer, text)
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError("detector returned a nonnumeric score")
+                score = float(value)
+                if not math.isfinite(score) or not 0 <= score <= 1:
+                    raise ValueError("detector returned a nonfinite or out-of-range score")
+            except Exception:
+                return GuardResult(
+                    guard="injection", verdict=GuardVerdict.ERROR,
+                    duration_ms=(perf_counter() - started) * 1000,
+                    reason="wolf_detector_error_or_unsupported_input",
+                )
+            scores.append(score)
+            if score >= self.threshold:
+                return GuardResult(
+                    guard="injection", verdict=GuardVerdict.BLOCK,
+                    duration_ms=(perf_counter() - started) * 1000,
+                    reason="wolf_injection_signal_uncalibrated",
+                    score=score,
+                )
+        return GuardResult(
+            guard="injection", verdict=GuardVerdict.PASS,
+            duration_ms=(perf_counter() - started) * 1000,
+            reason="no_wolf_injection_signal_at_diagnostic_threshold",
+            score=max(scores),
+        )
