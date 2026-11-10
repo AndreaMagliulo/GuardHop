@@ -31,11 +31,19 @@ class WolfOnnxScorer:
     timeouts block the request but are not hard compute deadlines.
     """
 
-    def __init__(self, tokenizer: Any, session: Any, revision: str, *, max_tokens: int = TOKEN_LIMIT) -> None:
+    def __init__(
+        self, tokenizer: Any, session: Any, revision: str, *,
+        max_tokens: int = TOKEN_LIMIT, overlap_tokens: int = 64,
+        max_windows: int = 32,
+    ) -> None:
         if not _SHA40.fullmatch(revision):
             raise ValueError("model revision must be a pinned 40-character lowercase SHA")
         if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or not 1 <= max_tokens <= TOKEN_LIMIT:
             raise ValueError("max_tokens must be between 1 and TOKEN_LIMIT")
+        if not isinstance(overlap_tokens, int) or isinstance(overlap_tokens, bool) or not 0 <= overlap_tokens < max_tokens:
+            raise ValueError("overlap_tokens must be between 0 and max_tokens - 1")
+        if not isinstance(max_windows, int) or isinstance(max_windows, bool) or not 1 <= max_windows <= 128:
+            raise ValueError("max_windows must be an integer from 1 to 128")
         if session.get_providers() != ["CPUExecutionProvider"]:
             raise ValueError("CPUExecutionProvider must be the sole provider")
         required_inputs = {item.name for item in session.get_inputs()}
@@ -45,6 +53,8 @@ class WolfOnnxScorer:
         self.session = session
         self.revision = revision
         self.max_tokens = max_tokens
+        self.overlap_tokens = overlap_tokens
+        self.max_windows = max_windows
         self.required_inputs = required_inputs
 
     @classmethod
@@ -79,21 +89,51 @@ class WolfOnnxScorer:
         return cls(tokenizer, session, model_sha)
 
     def __call__(self, text: str) -> float:
-        """Score complete text or refuse it; never truncate silently."""
+        """Score every native tokenizer window, retaining overlap and specials.
+
+        Overflows use the fast tokenizer's own window boundaries. A missing
+        overflow map, excessive window count or any invalid signature fails
+        closed; the original text is never silently truncated to first window.
+        Maximum per-window score is a conservative, **uncalibrated** signal.
+        """
         import numpy as np
 
-        encoded = self.tokenizer(text, truncation=False, return_tensors="np")
-        token_count = int(encoded["input_ids"].shape[-1])
-        if token_count > self.max_tokens:
-            raise ValueError("input exceeds the supported ONNX token window")
-        supplied_inputs = {
-            key: np.asarray(value, dtype=np.int64)
-            for key, value in encoded.items() if key in self.required_inputs
-        }
-        if set(supplied_inputs) != self.required_inputs:
+        full = self.tokenizer(text, truncation=False, return_tensors="np")
+        token_count = int(full["input_ids"].shape[-1])
+        if token_count <= self.max_tokens:
+            batches = full
+            num_windows = 1
+        else:
+            if not getattr(self.tokenizer, "is_fast", False):
+                raise ValueError("long-input coverage requires a fast tokenizer")
+            batches = self.tokenizer(
+                text, truncation=True, max_length=self.max_tokens,
+                stride=self.overlap_tokens, return_overflowing_tokens=True,
+                padding="max_length", return_tensors="np",
+            )
+            num_windows = int(batches["input_ids"].shape[0])
+            mapping = batches.get("overflow_to_sample_mapping")
+            if (
+                mapping is None or num_windows < 2 or
+                len(mapping) != num_windows or
+                any(int(index) != 0 for index in mapping)
+            ):
+                raise ValueError("tokenizer could not verify full overflow coverage")
+        if num_windows > self.max_windows:
+            raise ValueError("input requires more ONNX windows than allowed")
+        if set(self.required_inputs) - set(batches):
             raise ValueError("tokenizer outputs do not match ONNX inputs")
-        logits = self.session.run(None, supplied_inputs)[0]
-        return injection_probability(logits)
+        scores = []
+        for index in range(num_windows):
+            window_inputs = {
+                key: np.asarray(batches[key][index:index + 1], dtype=np.int64)
+                for key in self.required_inputs
+            }
+            if any(int(value.shape[-1]) > self.max_tokens for value in window_inputs.values()):
+                raise ValueError("tokenizer emitted an oversized ONNX window")
+            logits = self.session.run(None, window_inputs)[0]
+            scores.append(injection_probability(logits))
+        return max(scores)
 
 
 class WolfInjectionGuard:
