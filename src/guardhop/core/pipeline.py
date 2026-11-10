@@ -49,6 +49,13 @@ async def run_guarded_request(
     Only a trusted application may build context. Never map arbitrary caller
     fields to TrustedContext without defining a trusted provenance boundary.
     """
+    # A trusted acquisition boundary must assign source metadata. A mismatch
+    # between that assertion and the request's document field is an integration
+    # error, never an authorization to skip a mandatory injection guard.
+    # This consistency check cannot authenticate provenance by itself.
+    if context.has_external_document != (content.external_document is not None):
+        return PipelineOutcome(status="blocked", reason="trusted_context_content_mismatch")
+
     try:
         proposal = await router.propose(content)
     except Exception:
