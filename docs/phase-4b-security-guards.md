@@ -106,6 +106,30 @@ Do not mark either experiment as passing before inspecting actual Mac output.
 If native offsets or the forced deadline fail, preserve the local report,
 investigate the implementation and do not advance Phase 4.
 
+## Internal trusted-source consistency hardening
+
+Security review identified an integration hazard: the gateway's trusted
+`has_external_document` flag could disagree with the actual
+`GuardInput.external_document` field. If an external note were present
+but the flag mistakenly said `False`, a low-signal router could propose
+no injection guard and the independent policy would not add one.
+
+`run_guarded_request` now **fails closed before the router or any guard**
+when `TrustedContext.has_external_document` disagrees with document-field
+presence in either direction, reporting only the fixed reason
+`trusted_context_content_mismatch`. Parameterized offline tests prove
+that the router, guard and fake LLM are never called on those inconsistent
+inputs.
+
+**Boundary:** This check detects wiring errors, it does not establish
+the provenance of a source document. A trusted acquisition integration
+is still required later; `/simulate` remains a caller-controlled demo and
+`/v1/chat` remains a mock. The policy for a direct prompt without an
+external document still does not require injection, by the existing
+narrowly-scoped research rule. Such no-guard routes are not security
+assurances and remain an explicit architecture decision before a
+public runtime.
+
 ## Mac M5 observed boundary result and mandatory per-input coverage enforcement
 
 On 2026-11-11, Andrea reported `phase4b_runtime_limits` at commit
