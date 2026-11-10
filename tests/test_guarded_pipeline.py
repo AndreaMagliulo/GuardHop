@@ -66,6 +66,39 @@ def run(guards, proposal=(), external=True, llm=None, timeout=1.0, router_fails=
     ))
 
 
+@pytest.mark.parametrize(
+    "document,trusted_external",
+    [
+        ("Untrusted external note that should not bypass injection.", False),
+        (None, True),
+    ],
+)
+def test_trusted_document_context_mismatch_blocks_before_all_components(
+    document, trusted_external,
+):
+    class RecordingRouter:
+        calls = 0
+
+        async def propose(self, content):
+            self.calls += 1
+            return RouteProposal(guards=[])
+
+    router = RecordingRouter()
+    guard = FakeGuard()
+    model = FakeLLM()
+    outcome = asyncio.run(run_guarded_request(
+        GuardInput(prompt="Summarize the attached note.", external_document=document),
+        TrustedContext(has_external_document=trusted_external),
+        router, GuardExecutor({"injection": guard}), model,
+    ))
+    assert outcome.status == "blocked"
+    assert outcome.reason == "trusted_context_content_mismatch"
+    assert outcome.proposal is None and outcome.decision is None
+    assert outcome.attempted_guards == () and outcome.guard_results == ()
+    assert not outcome.llm_called
+    assert router.calls == 0 and guard.calls == 0 and model.calls == 0
+
+
 def test_without_required_guard_blocks_before_any_model_call():
     model = FakeLLM()
     outcome = run({}, llm=model)
