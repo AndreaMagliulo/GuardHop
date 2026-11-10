@@ -30,3 +30,41 @@
 5. Peer review of stacked PR #24 (dataset), #25 (diagnostic/model), #26 (this adapter) followed by human-approved merges in order; no direct push to main.
 
 **At closure only:** create the shared didactic Word document for Phase 4, detailed but accessible, separating architectural implementation from model quality/limitations. Then continue Phase 5. All hardware-specific group exercise guides are postponed until the complete project (Phases 4-7) and bug-fix pass.
+
+## Mac M5 checkpoint — real pinned Wolf under GuardExecutor
+
+The offline CI exercises contract behavior with fakes. To additionally exercise
+**actual cached/downloaded ONNX weights** on the Mac M5, run from the repo root:
+
+```zsh
+git pull --ff-only
+python -m pytest -q
+python -m guardhop.evaluation.phase4b_runtime_smoke
+git status --short
+```
+
+This uses an importable `python -m` entrypoint because the
+`multiprocessing.spawn` child cannot safely start from a standard-input
+heredoc. It starts a pinned CPU-only Wolf worker, executes five small **synthetic
+cases** through the real internal router, policy, privacy guard, injection guard
+and executor, then closes the worker. It saves a **metadata-only** JSON manifest
+under gitignored
+`local-results/measurements/phase4b/isolated-wolf-real-smoke/manifest.json`.
+The manifest is intentionally protected from accidental overwrite; choose
+a new `--out-dir` inside `local-results/` for a repeat run.
+
+Passing contract invariants means mandatory injection checks were actually
+attempted for external-document cases, a synthetic email pattern blocked,
+the missing content guard failed closed, and **no LLM was invoked**. It does
+not imply that Wolf correctly detected the synthetic injection case, nor
+does it measure independent accuracy. Report the model verdicts as observations.
+
+The **optional** `--include-long` case is separate and is not part of the
+first checkpoint. It exercises the fast-tokenizer overflowing-window path
+with a repeated synthetic note (not the publisher's sealed test data).
+Real tokenizer and ONNX behavior on Mac remain unverified until the user's
+terminal output is inspected; CI does not download weights.
+
+The internal harness constructs `TrustedContext` for synthetic cases only:
+it does not prove that a public HTTP integration authenticates provenance.
+The HTTP endpoints remain simulation/mock.
