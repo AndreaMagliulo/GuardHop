@@ -23,6 +23,23 @@ DEFAULT_WOLF_SHA = "e311bc5648fa2c86ca637e6db819e68fc0bb5ccd"
 _SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 
 
+def _text_offset_spans(offsets: Any, original_length: int) -> set[tuple[int, int]]:
+    """Validate text spans from a fast tokenizer, excluding specials/padding.
+
+    The offset map exists only transiently, never on disk or in log output.
+    """
+    spans: set[tuple[int, int]] = set()
+    for item in offsets:
+        if len(item) != 2:
+            raise ValueError("tokenizer token-offset pair is malformed")
+        start, end = (int(value) for value in item)
+        if start < 0 or end < start or end > original_length:
+            raise ValueError("tokenizer token-offset bounds are invalid")
+        if end > start:
+            spans.add((start, end))
+    return spans
+
+
 class WolfOnnxScorer:
     """Reusable synchronous CPU scorer; load deliberately before requests.
 
@@ -109,6 +126,7 @@ class WolfOnnxScorer:
             batches = self.tokenizer(
                 text, truncation=True, max_length=self.max_tokens,
                 stride=self.overlap_tokens, return_overflowing_tokens=True,
+                return_offsets_mapping=True,
                 padding="max_length", return_tensors="np",
             )
             num_windows = int(batches["input_ids"].shape[0])
@@ -121,6 +139,34 @@ class WolfOnnxScorer:
                 raise ValueError("tokenizer could not verify full overflow coverage")
         if num_windows > self.max_windows:
             raise ValueError("input requires more ONNX windows than allowed")
+        if token_count > self.max_tokens:
+            # A sample mapping only says which input each window belongs to.
+            # It does NOT guarantee that all the input tokens survived slicing.
+            # Check actual text spans before letting ONNX see any window.
+            raw = self.tokenizer(text, truncation=False, return_offsets_mapping=True)
+            original_ids = raw.get("input_ids")
+            original_offsets = raw.get("offset_mapping")
+            if original_ids is None or original_offsets is None or len(original_ids) != token_count:
+                raise ValueError("tokenizer original token-offset coverage is unavailable")
+            original_spans = _text_offset_spans(original_offsets, len(text))
+            if not original_spans or len(original_offsets) != token_count:
+                raise ValueError("tokenizer original token-offset coverage is invalid")
+            overflow_offsets = batches.get("offset_mapping")
+            if overflow_offsets is None:
+                raise ValueError("tokenizer overflow token-offset coverage is unavailable")
+            window_offsets = (
+                overflow_offsets.tolist()
+                if hasattr(overflow_offsets, "tolist") else overflow_offsets
+            )
+            if len(window_offsets) != num_windows:
+                raise ValueError("tokenizer overflow token-offset coverage length mismatch")
+            covered_spans: set[tuple[int, int]] = set()
+            for row in window_offsets:
+                if len(row) != self.max_tokens:
+                    raise ValueError("tokenizer overflow token-offset window is malformed")
+                covered_spans.update(_text_offset_spans(row, len(text)))
+            if not original_spans.issubset(covered_spans):
+                raise ValueError("tokenizer overflow token-offset coverage is incomplete")
         if set(self.required_inputs) - set(batches):
             raise ValueError("tokenizer outputs do not match ONNX inputs")
         scores = []
