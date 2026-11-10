@@ -129,6 +129,12 @@ class WolfInjectionGuard:
                 score = float(value)
                 if not math.isfinite(score) or not 0 <= score <= 1:
                     raise ValueError("detector returned a nonfinite or out-of-range score")
+            except TimeoutError:
+                return GuardResult(
+                    guard="injection", verdict=GuardVerdict.TIMEOUT,
+                    duration_ms=(perf_counter() - started) * 1000,
+                    reason="wolf_detector_deadline_exceeded",
+                )
             except Exception:
                 return GuardResult(
                     guard="injection", verdict=GuardVerdict.ERROR,
