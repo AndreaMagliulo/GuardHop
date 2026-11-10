@@ -8,13 +8,14 @@
 - `WolfInjectionGuard` implements `SecurityGuard` with a preloaded scorer. It scans the untrusted prompt and, when supplied, untrusted external document separately; a signal at the **diagnostic**, uncalibrated threshold blocks. Any bad score, missing runtime, inference error or too-long input returns `ERROR`; existing `GuardExecutor` blocks on all non-PASS verdicts.
 - `PatternPrivacyGuard` implements a **limited, deterministic** second guard detecting email-like strings and explicit API-key assignments. The patterns are deliberately incomplete and can false-positive. This is not an independently evaluated PII detector.
 - `build_phase4b_executor` creates only the two enabled guards for the **internal test harness**. A requested `content` guard is unavailable and must block, never silently pass.
-- Local/offline tests cover injection/benign signal, error and non-finite scores, external document, missing guards, blocked execution, and simulated model-call ordering.
+- `IsolatedWolfScorer` is the **preferred opt-in CPU runtime boundary**: a reusable `multiprocessing.spawn` worker loads one pinned ONNX model, sends metadata-only scores through a pipe, enforces an explicit inference deadline, and terminates/kills the child after a hard timeout. The worker must be created at trusted startup and closed explicitly; a timed-out worker cannot be silently reused.
+- Local/offline tests cover injection/benign signal, error and non-finite scores, external document, missing guards, blocked execution, process spawn, worker failure and hard timeout (mock worker; no HF download).
 
 ## Safety boundaries and non-goals
 
 - `/simulate` remains route planning only. `/v1/chat` remains a mock. This branch does not enable a public endpoint, real LLM provider or output guard.
 - `TrustedContext` must be assigned by the server integration from actual acquisition provenance. **Client text or request fields alone do not authenticate provenance.** This bridge does not yet exist.
-- `asyncio.to_thread` prevents blocking the event loop but **does not terminate a blocking ONNX inference** if `GuardExecutor.wait_for()` expires. Requests fail closed, but the worker thread can continue running. A killable subprocess/worker boundary with health checks and memory limits is required before exposing the detector to untrusted traffic.
+- The synchronous `WolfOnnxScorer` alone does not provide hard termination. The opt-in `IsolatedWolfScorer` introduces an explicit killable child process and per-call hard deadline, but the real ONNX worker has **not yet been tested end-to-end on Mac/Windows**, and worker lifecycle/resource limits, backpressure and supervision are not yet production-hardened. `asyncio.to_thread` can still run momentarily after caller cancellation, though the isolated scorer eventually kills the child on its own configured timeout. Keep the subprocess inference deadline strictly below `GuardExecutor` timeout.
 - The exact ONNX token limit is 2048. Long texts are **rejected**, not silently truncated; supported sliding windows/aggregation and maximum document policy are pending.
 - The `0.5` threshold and softmax outputs are **uncalibrated**, not true risk probabilities. The Deepset source appeared in Wolf Defender training sources; **do not** report independent accuracy on it. Keep reserved publisher test sealed. Do not silently change source labels.
 - The `privacy` regex guard is a meaningful executable baseline, not a universal privacy safeguard. A missing content guard or model adapter must not be represented as completed.
@@ -23,7 +24,7 @@
 ## Completion gate for Phase 4
 
 1. Independent feedback/review of the 40 train-only labels (can be performed after software is completed per updated user plan; label review is not evidence of independent accuracy).
-2. Terminating hard deadlines for model inference (worker process rather than background thread), safe CPU/RAM behavior, long-input windowing with tests.
+2. Verify the killable process boundary with **actual** pinned ONNX inference on Mac/Windows and resource limits; implement tested long-input windowing or explicit total-document policy. The isolated fake-worker tests alone are not a runtime validation.
 3. Reproducible validation using independent, legal-to-use data without model-training overlap, or explicitly report that independent efficacy is not verified.
 4. Stable internal integration and fail-closed tests, including missing optional guards, error, timeout, and no model invocation after denial.
 5. Peer review of stacked PR #24 (dataset), #25 (diagnostic/model), #26 (this adapter) followed by human-approved merges in order; no direct push to main.
