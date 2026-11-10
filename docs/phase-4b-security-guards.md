@@ -68,3 +68,40 @@ terminal output is inspected; CI does not download weights.
 The internal harness constructs `TrustedContext` for synthetic cases only:
 it does not prove that a public HTTP integration authenticates provenance.
 The HTTP endpoints remain simulation/mock.
+
+## Mac M5 follow-up: real tokenizer mapping and forced worker deadline
+
+The first two local Mac M5 integration smokes reported
+`runtime_contract_smoke_pass`, including the 6-case synthetic long-document
+run (user's terminal evidence, 2026-11-11). This confirms the internal
+route was executed, **not** how many 2048-token windows actually ran.
+
+The next optional diagnostic is:
+
+```zsh
+git pull --ff-only
+python -m pytest -q
+python -m guardhop.evaluation.phase4b_runtime_limits
+```
+
+`phase4b_runtime_limits` deliberately uses the **same public/synthetic long
+note text** as the six-case runtime smoke. It obtains a pinned fast tokenizer,
+measures the untruncated token count, counts native overlapping ONNX windows
+(`max_length=2048`, `stride=64`) and checks that all nonempty token offset
+spans appear in at least one overflow window. This is a tokenizer **coverage
+diagnostic**, not a security efficacy experiment.
+
+In a fresh pinned ONNX child process, it then sends one long note with an
+**artificial 1-microsecond inference deadline** and verifies that the
+`IsolatedWolfScorer` closes its worker. The goal is to test process
+termination after a forced deadline, *not* to measure ordinary latency or
+guarantee that the worker had begun inference before termination. The tool
+does not involve the public API, a real LLM or any dataset. An optional
+post-startup process RSS snapshot uses `psutil` only if installed; that
+snapshot is **not peak RAM**. All results are metadata-only under ignored
+`local-results/measurements/phase4b/isolated-wolf-boundaries-01/`, and an
+existing manifest cannot be overwritten.
+
+Do not mark either experiment as passing before inspecting actual Mac output.
+If native offsets or the forced deadline fail, preserve the local report,
+investigate the implementation and do not advance Phase 4.
