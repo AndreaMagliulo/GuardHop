@@ -210,20 +210,29 @@ def test_loader_rejects_unsafe_revision_before_importing_optional_packages():
 
 
 class DummyWindowTokenizer(DummyTokenizer):
-    def __call__(self, text, *, truncation, return_tensors, **kwargs):
+    def __call__(self, text, *, truncation, return_tensors=None, **kwargs):
         if not truncation:
+            if kwargs.get("return_offsets_mapping"):
+                return {
+                    "input_ids": [1] * 3000,
+                    "offset_mapping": [(i * 2, i * 2 + 1) for i in range(3000)],
+                }
             return {name: FakeTensor([[1] * 3000]) for name in self.names}
         if kwargs.get("return_overflowing_tokens") is not True:
             raise AssertionError("overflow expected for long inputs")
         result = {name: FakeTensor([[1] * 2048, [1] * 2048]) for name in self.names}
         result["overflow_to_sample_mapping"] = [0, 0]
+        first = [(i * 2, i * 2 + 1) for i in range(2048)]
+        second = [(i * 2, i * 2 + 1) for i in range(1984, 3000)]
+        second += [(0, 0)] * (2048 - len(second))
+        result["offset_mapping"] = [first, second]
         return result
 
 
 def test_onnx_long_document_checks_all_overflow_windows():
     session = DummySession()
     scorer = WolfOnnxScorer(DummyWindowTokenizer(), session, DEFAULT_WOLF_SHA)
-    outcome = scorer("A long untrusted external source")
+    outcome = scorer("x" * 6100)
     assert 0.7 < outcome < 0.74
     assert len(session.calls) == 2
     assert all(inputs["input_ids"].shape == (1, 2048) for inputs in session.calls)
@@ -233,7 +242,7 @@ def test_onnx_excessive_number_of_windows_fails_closed():
     session = DummySession()
     scorer = WolfOnnxScorer(DummyWindowTokenizer(), session, DEFAULT_WOLF_SHA, max_windows=1)
     with pytest.raises(ValueError, match="windows than allowed"):
-        scorer("Long document")
+        scorer("x" * 6100)
     assert not session.calls
 
 
@@ -247,7 +256,7 @@ def test_onnx_bad_overflow_mapping_fails_closed():
     session = DummySession()
     scorer = WolfOnnxScorer(MissingMapTokenizer(), session, DEFAULT_WOLF_SHA)
     with pytest.raises(ValueError, match="overflow coverage"):
-        scorer("Long document")
+        scorer("x" * 6100)
     assert not session.calls
 
 
@@ -255,3 +264,51 @@ def test_onnx_bad_overflow_mapping_fails_closed():
 def test_window_configuration_rejects_unsafe_bounds(overlap, max_windows):
     with pytest.raises(ValueError):
         WolfOnnxScorer(DummyTokenizer(), DummySession(), DEFAULT_WOLF_SHA, overlap_tokens=overlap, max_windows=max_windows)
+
+
+
+def test_onnx_long_document_rejects_uncovered_token_offsets_before_inference():
+    class SkippingTokenizer(DummyWindowTokenizer):
+        def __call__(self, text, *, truncation, return_tensors=None, **kwargs):
+            result = super().__call__(text, truncation=truncation,
+                                     return_tensors=return_tensors, **kwargs)
+            if truncation:
+                # A unique offset in the second window cannot be recovered by
+                # the first; the sample mapping alone would still look valid.
+                result["offset_mapping"][1][300] = (0, 0)
+            return result
+    session = DummySession()
+    scorer = WolfOnnxScorer(SkippingTokenizer(), session, DEFAULT_WOLF_SHA)
+    with pytest.raises(ValueError, match="coverage is incomplete"):
+        scorer("x" * 6100)
+    assert not session.calls
+
+
+def test_onnx_long_document_requires_real_overflow_offset_mapping():
+    class MissingOffsets(DummyWindowTokenizer):
+        def __call__(self, text, *, truncation, return_tensors=None, **kwargs):
+            result = super().__call__(text, truncation=truncation,
+                                     return_tensors=return_tensors, **kwargs)
+            if truncation:
+                result.pop("offset_mapping", None)
+            return result
+    session = DummySession()
+    scorer = WolfOnnxScorer(MissingOffsets(), session, DEFAULT_WOLF_SHA)
+    with pytest.raises(ValueError, match="coverage is unavailable"):
+        scorer("x" * 6100)
+    assert not session.calls
+
+
+def test_onnx_long_document_rejects_invalid_offset_bounds():
+    class BadOffsetBounds(DummyWindowTokenizer):
+        def __call__(self, text, *, truncation, return_tensors=None, **kwargs):
+            result = super().__call__(text, truncation=truncation,
+                                     return_tensors=return_tensors, **kwargs)
+            if not truncation and kwargs.get("return_offsets_mapping"):
+                result["offset_mapping"][2800] = (9000, 9001)
+            return result
+    session = DummySession()
+    scorer = WolfOnnxScorer(BadOffsetBounds(), session, DEFAULT_WOLF_SHA)
+    with pytest.raises(ValueError, match="bounds are invalid"):
+        scorer("x" * 6100)
+    assert not session.calls
