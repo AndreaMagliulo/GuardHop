@@ -105,3 +105,26 @@ existing manifest cannot be overwritten.
 Do not mark either experiment as passing before inspecting actual Mac output.
 If native offsets or the forced deadline fail, preserve the local report,
 investigate the implementation and do not advance Phase 4.
+
+## Mac M5 observed boundary result and mandatory per-input coverage enforcement
+
+On 2026-11-11, Andrea reported `phase4b_runtime_limits` at commit
+`efd668e`: `runtime_boundary_verification_pass`, **2763 tokens, 2
+overlapping windows**, all nonempty tokenizer offsets covered, forced
+1-microsecond deadline triggered, worker no longer alive after timeout or
+close, and child startup RSS snapshot **1211.2 MiB (NOT peak memory)**.
+Local `pytest` was **222 passed, 1 Starlette deprecation warning**.
+These are user-supplied Mac terminal results; the assistant did not inspect
+the local manifest. The forced micro-deadline may trigger before actual
+native ONNX inference starts; it is not an in-flight execution kill proof.
+
+Review identified a gap: `overflow_to_sample_mapping=[0,...]` confirms
+window provenance, but **does not prove that all original text spans were
+preserved**. The actual `WolfOnnxScorer.__call__` now demands complete
+native fast-tokenizer offset-span coverage for **every** input exceeding
+2048 tokens and refuses to invoke ONNX if source offsets, window offsets,
+shapes or coverage are absent/invalid. Validations occur in memory; no
+prompt text or offsets are written to output. New unit tests simulate
+skipped unique spans and malformed/missing maps. A fresh real Mac
+long-document smoke at the new commit is necessary before marking this
+enhancement runtime-verified. It does NOT prove semantic detector recall.
