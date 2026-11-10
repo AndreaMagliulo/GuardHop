@@ -131,6 +131,9 @@ class FakeTensor:
     def tolist(self):
         return self.values
 
+    def __getitem__(self, index):
+        return FakeTensor(self.values[index])
+
 
 @pytest.fixture(autouse=True)
 def fake_numpy_runtime(monkeypatch):
@@ -142,6 +145,8 @@ def fake_numpy_runtime(monkeypatch):
 
 
 class DummyTokenizer:
+    is_fast = True
+
     def __init__(self, tokens=5, names=("input_ids", "attention_mask")):
         self.tokens = tokens
         self.names = names
@@ -180,7 +185,8 @@ def test_onnx_scorer_validates_cpu_and_full_revision():
 def test_onnx_scorer_rejects_long_text_without_running_session():
     session = DummySession()
     scorer = WolfOnnxScorer(DummyTokenizer(tokens=2049), session, DEFAULT_WOLF_SHA)
-    with pytest.raises(ValueError, match="token window"):
+    scorer.tokenizer.is_fast = False
+    with pytest.raises(ValueError, match="fast tokenizer"):
         scorer("Long source")
     assert not session.calls
 
@@ -201,3 +207,51 @@ def test_onnx_scorer_rejects_non_cpu_provider_and_unpinned_version():
 def test_loader_rejects_unsafe_revision_before_importing_optional_packages():
     with pytest.raises(ValueError, match="pinned"):
         WolfOnnxScorer.load(revision="main")
+
+
+class DummyWindowTokenizer(DummyTokenizer):
+    def __call__(self, text, *, truncation, return_tensors, **kwargs):
+        if not truncation:
+            return {name: FakeTensor([[1] * 3000]) for name in self.names}
+        if kwargs.get("return_overflowing_tokens") is not True:
+            raise AssertionError("overflow expected for long inputs")
+        result = {name: FakeTensor([[1] * 2048, [1] * 2048]) for name in self.names}
+        result["overflow_to_sample_mapping"] = [0, 0]
+        return result
+
+
+def test_onnx_long_document_checks_all_overflow_windows():
+    session = DummySession()
+    scorer = WolfOnnxScorer(DummyWindowTokenizer(), session, DEFAULT_WOLF_SHA)
+    outcome = scorer("A long untrusted external source")
+    assert 0.7 < outcome < 0.74
+    assert len(session.calls) == 2
+    assert all(inputs["input_ids"].shape == (1, 2048) for inputs in session.calls)
+
+
+def test_onnx_excessive_number_of_windows_fails_closed():
+    session = DummySession()
+    scorer = WolfOnnxScorer(DummyWindowTokenizer(), session, DEFAULT_WOLF_SHA, max_windows=1)
+    with pytest.raises(ValueError, match="windows than allowed"):
+        scorer("Long document")
+    assert not session.calls
+
+
+def test_onnx_bad_overflow_mapping_fails_closed():
+    # Reject a tokenizer which silently discards the overflow coverage map.
+    class MissingMapTokenizer(DummyWindowTokenizer):
+        def __call__(self, text, *, truncation, return_tensors, **kwargs):
+            result = super().__call__(text, truncation=truncation, return_tensors=return_tensors, **kwargs)
+            result.pop("overflow_to_sample_mapping", None)
+            return result
+    session = DummySession()
+    scorer = WolfOnnxScorer(MissingMapTokenizer(), session, DEFAULT_WOLF_SHA)
+    with pytest.raises(ValueError, match="overflow coverage"):
+        scorer("Long document")
+    assert not session.calls
+
+
+@pytest.mark.parametrize("overlap,max_windows", [(-1, 32), (2048, 32), (64, 0), (64, 129)])
+def test_window_configuration_rejects_unsafe_bounds(overlap, max_windows):
+    with pytest.raises(ValueError):
+        WolfOnnxScorer(DummyTokenizer(), DummySession(), DEFAULT_WOLF_SHA, overlap_tokens=overlap, max_windows=max_windows)
