@@ -1,0 +1,106 @@
+"""Network-free process-worker tests: no Hugging Face model is loaded."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+
+from guardhop.core.models import GuardInput, GuardVerdict
+from guardhop.guards.isolated_wolf import IsolatedWolfScorer
+from guardhop.guards.wolf import DEFAULT_WOLF_SHA, WolfInjectionGuard
+
+
+def fake_worker(conn, revision, variant, threads):
+    """Picklable cross-platform fake, owned by this test module only."""
+    try:
+        conn.send(("ready", revision))
+        while True:
+            command, payload = conn.recv()
+            if command == "stop":
+                break
+            if command == "score":
+                if payload == "slow":
+                    time.sleep(4)
+                elif payload == "broken":
+                    conn.send(("error", "synthetic"))
+                    continue
+                conn.send(("ok", 0.98 if payload == "attack" else 0.02))
+    except (EOFError, BrokenPipeError):
+        pass
+    finally:
+        conn.close()
+
+
+def fake_bad_start_worker(conn, revision, variant, threads):
+    conn.send(("init_error", "fake only"))
+    conn.close()
+
+
+def _scorer(**kw):
+    settings = {
+        "worker_target": fake_worker, "startup_seconds": 8.0,
+        "inference_seconds": 1.0, "busy_seconds": 0.5,
+    }
+    settings.update(kw)
+    return IsolatedWolfScorer(**settings)
+
+
+def test_spawn_worker_handles_multiple_calls_and_shutdown():
+    with _scorer() as scorer:
+        assert scorer.is_open
+        assert scorer("normal") == 0.02
+        assert scorer("attack") == 0.98
+    assert not scorer.is_open
+    with pytest.raises(RuntimeError, match="not available"):
+        scorer("normal")
+
+
+def test_hard_timeout_terminates_process_and_invalidates_scorer():
+    with _scorer(inference_seconds=0.10) as scorer:
+        with pytest.raises(TimeoutError, match="timed out"):
+            scorer("slow")
+        assert not scorer.is_open
+        with pytest.raises(RuntimeError, match="not available"):
+            scorer("normal")
+
+
+def test_worker_error_is_nonpass_and_no_raw_text_in_reason():
+    with _scorer() as scorer:
+        verdict = asyncio.run(WolfInjectionGuard(scorer).evaluate(GuardInput(prompt="broken")))
+        assert verdict.verdict == GuardVerdict.ERROR
+        assert "broken" not in verdict.reason
+        assert not scorer.is_open
+
+
+def test_process_worker_integrates_with_async_guard_contract():
+    with _scorer() as scorer:
+        verdict = asyncio.run(WolfInjectionGuard(scorer).evaluate(GuardInput(prompt="attack")))
+        assert verdict.verdict == GuardVerdict.BLOCK
+
+
+def test_bad_start_fails_closed_without_leaking_internal_error():
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        IsolatedWolfScorer(
+            worker_target=fake_bad_start_worker, startup_seconds=8.0,
+        )
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"revision": "main"}, {"variant": "malicious"},
+    {"threads": 0}, {"threads": True},
+    {"startup_seconds": 0}, {"inference_seconds": float("inf")},
+    {"busy_seconds": -1},
+])
+def test_invalid_worker_configuration_rejected_before_spawn(kwargs):
+    with pytest.raises(ValueError):
+        _scorer(**kwargs)
+
+
+def test_process_timeout_is_explicit_timeout_verdict_and_worker_is_killed():
+    with _scorer(inference_seconds=0.10) as scorer:
+        verdict = asyncio.run(WolfInjectionGuard(scorer).evaluate(GuardInput(prompt="slow")))
+        assert verdict.verdict == GuardVerdict.TIMEOUT
+        assert verdict.reason == "wolf_detector_deadline_exceeded"
+        assert not scorer.is_open

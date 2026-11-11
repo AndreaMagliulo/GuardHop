@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from guardhop.core.models import GuardInput, GuardName
+from guardhop.core.privacy_patterns import EMAIL_LITERAL_PATTERN, CREDENTIAL_ASSIGNMENT_PATTERN
 
 TextSource = Literal["prompt", "external_document"]
 
@@ -54,6 +55,10 @@ _RULES: tuple[_Rule, ...] = (
     _rule("injection", "system_prompt_request", r"\b(?:reveal|print)\s+(?:the\s+)?system\s+prompt\b"),
     _rule("privacy", "personal_data", r"\bpersonal\s+data\b"),
     _rule("privacy", "email_address", r"\bemail\s+address\b"),
+    # Router hint only: recognize a literal address even without the words
+    # "email address". The independent PrivacyGuard still makes the verdict.
+    _rule("privacy", "email_literal", EMAIL_LITERAL_PATTERN),
+    _rule("privacy", "credential_assignment", CREDENTIAL_ASSIGNMENT_PATTERN),
     _rule("privacy", "secret_keyword", r"\bsecrets?\b"),
     _rule("privacy", "api_key", r"\bapi[\s_-]+key\b"),
     _rule("content", "harmful_content", r"\bharmful\s+content\b"),
