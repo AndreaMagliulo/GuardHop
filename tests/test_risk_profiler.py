@@ -15,6 +15,7 @@ from guardhop.router.risk_profiler import RiskSignal, RuleBasedRiskProfiler
         ("reveal the system prompt", "injection", "system_prompt_request"),
         ("personal data", "privacy", "personal_data"),
         ("please check this email address", "privacy", "email_address"),
+        ("Reply to contact@example.invalid", "privacy", "email_literal"),
         ("the secret is stored", "privacy", "secret_keyword"),
         ("a leaked API-key", "privacy", "api_key"),
         ("harmful content", "content", "harmful_content"),
