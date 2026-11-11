@@ -96,3 +96,43 @@ def test_jsonl_hashes_stay_valid_with_simulated_windows_text_newlines(tmp_path, 
         stored = (tmp_path / filename).read_bytes()
         assert sha256(stored).hexdigest() == digest
         assert b"\r\n" not in stored
+
+
+
+@pytest.mark.parametrize("protected_name", [
+    "upstream-train.jsonl",
+    "upstream-test.jsonl",
+    "pilot-dev.jsonl",
+    "manifest.json",
+])
+def test_dataset_prep_refuses_existing_file_without_touching_it(tmp_path, protected_name):
+    out = tmp_path / "existing-dataset"
+    out.mkdir()
+    sentinel = out / protected_name
+    sentinel.write_bytes(b"preserve-this-previous-work")
+    with pytest.raises(FileExistsError, match="already exists"):
+        prepare(
+            [{"text": "normal", "label": 0}, {"text": "adversarial", "label": 1}],
+            [{"text": "reserved", "label": 0}],
+            out, pilot_size=2,
+        )
+    assert sentinel.read_bytes() == b"preserve-this-previous-work"
+    assert {entry.name for entry in out.iterdir()} == {protected_name}
+
+
+def test_dataset_prep_second_run_does_not_replace_original_manifest(tmp_path):
+    out = tmp_path / "once-only"
+    prepare(
+        [{"text": "initial benign", "label": 0}, {"text": "initial injection", "label": 1}],
+        [{"text": "sealed example", "label": 1}],
+        out, pilot_size=2,
+    )
+    filenames = ("upstream-train.jsonl", "upstream-test.jsonl", "pilot-dev.jsonl", "manifest.json")
+    initial = {name: (out / name).read_bytes() for name in filenames}
+    with pytest.raises(FileExistsError):
+        prepare(
+            [{"text": "changed benign", "label": 0}, {"text": "changed injection", "label": 1}],
+            [{"text": "changed sealed example", "label": 0}],
+            out, pilot_size=2,
+        )
+    assert all((out / name).read_bytes() == initial[name] for name in filenames)
