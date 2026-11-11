@@ -221,3 +221,29 @@ prompt text or offsets are written to output. New unit tests simulate
 skipped unique spans and malformed/missing maps. A fresh real Mac
 long-document smoke at the new commit is necessary before marking this
 enhancement runtime-verified. It does NOT prove semantic detector recall.
+
+## Final review: aligning literal credentials with privacy execution
+
+The Phase 4B code review identified a second concrete router/guard mismatch.
+`PatternPrivacyGuard` already blocked an explicit assignment such as
+`access_token=abcDEF12345` or `secret_key=abcDEF12345`, but the heuristic
+router did not necessarily select `privacy` when those words appeared
+without spaces or other keyword signals. Thus the registered guard could
+be skipped on a direct prompt.
+
+`guardhop.core.privacy_patterns` now holds the two **shared**, intentionally
+narrow literal patterns (email syntax and credential assignment syntax).
+The advisory router uses the same patterns to select `privacy` that the
+real `PatternPrivacyGuard` uses for its verdict. This is an architectural
+alignment, not a rule requiring privacy screening of every prompt. Tests
+exercise the whole internal router/policy/privacy-guard chain and require
+a block before any fake LLM call. Syntax outside these explicit patterns
+can still evade detection; do not describe this as comprehensive PII
+prevention or a production security guarantee.
+
+Review also found that PR #25's branch history diverges from the latest
+PR #24 head by two commits; at review time, the shared dataset prep and
+its tests had **identical Git blobs** despite the ancestry divergence.
+Preserve the stacked merge order #24 -> #25 -> #26 and recheck
+mergeability and Git ancestry after human-approved merges. Green CI is
+not formal team approval. Never force a branch update or discard commits.
