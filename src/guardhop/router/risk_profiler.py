@@ -54,6 +54,9 @@ _RULES: tuple[_Rule, ...] = (
     _rule("injection", "system_prompt_request", r"\b(?:reveal|print)\s+(?:the\s+)?system\s+prompt\b"),
     _rule("privacy", "personal_data", r"\bpersonal\s+data\b"),
     _rule("privacy", "email_address", r"\bemail\s+address\b"),
+    # Router hint only: recognize a literal address even without the words
+    # "email address". The independent PrivacyGuard still makes the verdict.
+    _rule("privacy", "email_literal", r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"),
     _rule("privacy", "secret_keyword", r"\bsecrets?\b"),
     _rule("privacy", "api_key", r"\bapi[\s_-]+key\b"),
     _rule("content", "harmful_content", r"\bharmful\s+content\b"),
