@@ -106,6 +106,16 @@ def prepare(
     overlaps = sorted(train_hashes & test_hashes)
     pilot = _select_balanced_pilot(train, pilot_size, seed)
 
+    # Preserve previously generated source data, split seals and hashes.
+    # A repeat run must not silently overwrite original data or a manifest.
+    protected_names = (
+        "upstream-train.jsonl", "upstream-test.jsonl",
+        "pilot-dev.jsonl", "manifest.json",
+    )
+    if any((output_directory / name).exists() for name in protected_names):
+        raise FileExistsError(
+            "dataset output already exists; preserve it and choose a new --out-dir"
+        )
     output_directory.mkdir(parents=True, exist_ok=True)
     output_hashes = {
         "upstream-train.jsonl": _write_jsonl(output_directory / "upstream-train.jsonl", train),
