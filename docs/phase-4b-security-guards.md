@@ -106,6 +106,31 @@ Do not mark either experiment as passing before inspecting actual Mac output.
 If native offsets or the forced deadline fail, preserve the local report,
 investigate the implementation and do not advance Phase 4.
 
+## Phase 4B routing/guard alignment and bounded scope
+
+Security review of the internal pipeline found an observable **under-routing**
+case: `PatternPrivacyGuard` would block an email-like literal but
+`RuleBasedRiskProfiler` only suggested `privacy` for text describing
+an "email address". A direct prompt containing a literal address without
+those words could therefore bypass the otherwise registered privacy guard.
+
+The routing hints now include an `email_literal` pattern. A regression
+executes the full internal router → configured policy → PrivacyGuard path
+on such a direct prompt and proves that the downstream fake LLM is not
+invoked. This improves consistency for this one syntactic class: regex
+coverage is incomplete and `privacy` still is **not mandatory for all
+inputs**. No claim of universal PII screening or of calibrated risk is made.
+
+Per the integrated GuardHop MVP specification, two different concrete
+controls suffice for the first architectural prototype; the third
+`content` category is optional within the available resources, so a
+missing content guard remains an intentionally fail-closed condition, not
+a fictitious implementation. The server-side mandatory rule continues to
+apply to external documents only. Changing it for all direct prompts
+would be a separate **architecture/policy decision** that changes the
+Static/Naive/Robust baseline trade-off, not a silent bug fix. This is
+explicitly not a public production protection claim.
+
 ## Internal trusted-source consistency hardening
 
 Security review identified an integration hazard: the gateway's trusted
