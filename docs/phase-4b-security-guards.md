@@ -1,6 +1,6 @@
 # Phase 4B - Real guard adapters in the internal harness (draft milestone)
 
-**Scope:** This is an engineering integration, not a validated prompt-injection defense or production gateway. Phase 4 remains IN PROGRESS pending independent evaluation, runtime/process timeout work, and peer review. No experiments are assigned to teammates while the full project is being developed.
+**Scope:** This is an engineering integration, not a validated prompt-injection defense or production gateway. The Phase 4 software milestone remains IN PROGRESS pending final stacked-PR review, last-head Mac verification and explicitly approved integration. Independent detector efficacy and comparative benchmarks belong to Phase 6. No experiments are assigned to teammates while the full project is being developed.
 
 ## Implemented
 
@@ -15,8 +15,8 @@
 
 - `/simulate` remains route planning only. `/v1/chat` remains a mock. This branch does not enable a public endpoint, real LLM provider or output guard.
 - `TrustedContext` must be assigned by the server integration from actual acquisition provenance. **Client text or request fields alone do not authenticate provenance.** This bridge does not yet exist.
-- The synchronous `WolfOnnxScorer` alone does not provide hard termination. The opt-in `IsolatedWolfScorer` introduces an explicit killable child process and per-call hard deadline, but the real ONNX worker has **not yet been tested end-to-end on Mac/Windows**, and worker lifecycle/resource limits, backpressure and supervision are not yet production-hardened. `asyncio.to_thread` can still run momentarily after caller cancellation, though the isolated scorer eventually kills the child on its own configured timeout. Keep the subprocess inference deadline strictly below `GuardExecutor` timeout.
-- The ONNX per-window token limit is 2048. A conservative **fast-tokenizer overflow** path processes windows with 64-token overlap, capped at 32 windows. It fails closed when the overflow mapping is missing or a document exceeds the cap. This procedure and the max-score aggregation are **not equivalent to the producer's normalized Smooth-Max scoring**; actual pinned tokenizer/model runtime tests and load/latency limits remain pending.
+- The synchronous `WolfOnnxScorer` alone does not provide hard termination. The opt-in `IsolatedWolfScorer` introduces an explicit killable child process and per-call hard deadline, and the real ONNX worker **has been smoke-tested end-to-end on the Mac M5** using five/six synthetic scenarios (including a long external note). Windows remains untested, and worker lifecycle/resource limits, backpressure and supervision are not production-hardened. `asyncio.to_thread` can still run momentarily after caller cancellation, though the isolated scorer eventually kills the child on its own configured timeout. Keep the subprocess inference deadline strictly below `GuardExecutor` timeout.
+- The ONNX per-window token limit is 2048. A conservative **fast-tokenizer overflow** path processes windows with 64-token overlap, capped at 32 windows. It fails closed when the overflow mapping is missing or a document exceeds the cap. This procedure and the max-score aggregation are **not equivalent to the producer's normalized Smooth-Max scoring**; a Mac synthetic diagnostic measured 2763 tokens and two ONNX windows, while general load/latency limits and peak RAM remain unmeasured.
 - The `0.5` threshold and softmax outputs are **uncalibrated**, not true risk probabilities. The Deepset source appeared in Wolf Defender training sources; **do not** report independent accuracy on it. Keep reserved publisher test sealed. Do not silently change source labels.
 - The `privacy` regex guard is a meaningful executable baseline, not a universal privacy safeguard. A missing content guard or model adapter must not be represented as completed.
 - Each commit has the three requested co-author trailers, which are attribution metadata, not proof of actual peer review.
@@ -106,8 +106,7 @@ does it measure independent accuracy. Report the model verdicts as observations.
 The **optional** `--include-long` case is separate and is not part of the
 first checkpoint. It exercises the fast-tokenizer overflowing-window path
 with a repeated synthetic note (not the publisher's sealed test data).
-Real tokenizer and ONNX behavior on Mac remain unverified until the user's
-terminal output is inspected; CI does not download weights.
+Later Mac terminal output verified real tokenizer and ONNX behavior for specific synthetic cases. These are historical reproduction instructions, not a request to rerun completed experiments. CI does not download weights.
 
 The internal harness constructs `TrustedContext` for synthetic cases only:
 it does not prove that a public HTTP integration authenticates provenance.
@@ -218,9 +217,10 @@ native fast-tokenizer offset-span coverage for **every** input exceeding
 2048 tokens and refuses to invoke ONNX if source offsets, window offsets,
 shapes or coverage are absent/invalid. Validations occur in memory; no
 prompt text or offsets are written to output. New unit tests simulate
-skipped unique spans and malformed/missing maps. A fresh real Mac
-long-document smoke at the new commit is necessary before marking this
-enhancement runtime-verified. It does NOT prove semantic detector recall.
+skipped unique spans and malformed/missing maps. A subsequent Mac long-document smoke at `6c4aaa3` reported
+`runtime_contract_smoke_pass` after the hardened per-input coverage
+check, for one synthetic long note. It does NOT prove semantic detector
+recall or coverage for arbitrary documents.
 
 ## Final review: aligning literal credentials with privacy execution
 
@@ -241,9 +241,10 @@ a block before any fake LLM call. Syntax outside these explicit patterns
 can still evade detection; do not describe this as comprehensive PII
 prevention or a production security guarantee.
 
-Review also found that PR #25's branch history diverges from the latest
-PR #24 head by two commits; at review time, the shared dataset prep and
-its tests had **identical Git blobs** despite the ancestry divergence.
-Preserve the stacked merge order #24 -> #25 -> #26 and recheck
-mergeability and Git ancestry after human-approved merges. Green CI is
-not formal team approval. Never force a branch update or discard commits.
+As rechecked on 2026-11-11, the stacked branch histories have diverged:
+PR #25 is 21 commits ahead and 5 behind PR #24; PR #26 is 38 ahead
+and 3 behind PR #25. These are Git ancestry counts, not evidence of
+runtime failures. Preserve the intended integration order #24 -> #25 ->
+#26, inspect the exact diffs and mergeability after each approved
+integration, and never force-update a branch or discard commits.
+Green CI is not formal team approval.
