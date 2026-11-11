@@ -1,6 +1,6 @@
-# Phase 4B - Real guard adapters in the internal harness (draft milestone)
+# Phase 4B - Real guard adapters in the internal harness (integrated milestone)
 
-**Scope:** This is an engineering integration, not a validated prompt-injection defense or production gateway. The Phase 4 software milestone remains IN PROGRESS pending final stacked-PR review, last-head Mac verification and explicitly approved integration. Independent detector efficacy and comparative benchmarks belong to Phase 6. No experiments are assigned to teammates while the full project is being developed.
+**Current status (2026-11-11): Phase 4 software milestone COMPLETED and merged into `main`.** This is an internal engineering integration, not a validated prompt-injection defense or production gateway. Independent detector efficacy and comparative benchmarks belong to Phase 6. No experiments are assigned to teammates while the full project is being developed.
 
 ## Implemented
 
@@ -30,7 +30,7 @@ then **at least two distinct controls** for route comparisons. A third
 the components and proves internal engineering invariants; **it does not
 establish independent security efficacy or public gateway protection**.
 
-**Before we formally close the Phase 4 software milestone:**
+**Phase 4 software closure criteria and retained evidence:**
 
 1. Keep pinned and reproducible model/data provenance, local-only reports,
    and the reserved publisher test untouched for any tuning.
@@ -72,8 +72,24 @@ or claim that these activities have been performed:**
   proof of killing an **already-running** ONNX inference are not established
   by the 1-microsecond forced timeout; maintain this as an explicit limit.
 
-At this commit, final PR reviews and authorized merges are still
-**outstanding**. Do not mark the phase complete from green CI alone.
+**Post-integration release verification (2026-11-11):** Andrea explicitly
+authorized the assistant to review and merge without a separate teammate
+approval. The assistant submitted `COMMENT` technical reviews (not independent
+peer approvals), then merged PR #24 (`047bb48`), PR #25 (`9cde947`),
+and PR #26 (`9c32fb7`) via merge commits, preserving their existing
+`Co-authored-by` trailers. The PR branches were retargeted to `main` in
+sequence; after integration, the **Git tree of `main` was identical to
+Phase 4B head `472e434`**. Final `main` SHA:
+`9c32fb71d8420d70a12538e4aaccd7e23ecb7afd`. GitHub Actions
+`#43064190014` completed successfully on that SHA: **238 passed,
+1 warning** on Python 3.11 and 3.12, plus **Docker API smoke PASS**.
+The prior Mac M5 run was **238 passed, 1 warning** and clean at
+`472e434`; no new Mac run on the merged SHA was required to infer
+file-level equivalence. Formal teammate review was **waived by Andrea**,
+not fabricated. This closes the SOFTWARE milestone only: the public
+HTTP/LLM/output pipeline (Phase 5), independent efficacy evaluation
+(Phase 6), real Windows hardware checks and human label review remain
+separate, outstanding work.
 
 ## Mac M5 checkpoint — real pinned Wolf under GuardExecutor
 
