@@ -60,6 +60,17 @@ The tool downloads pinned upstream splits into the local Hugging Face cache and 
 | `upstream-test.jsonl` | Original publisher test split, untouched; check only the count and integrity | **No**, reserve until design/threshold choices are frozen |
 | `manifest.json` | Dataset ID/revision, library version, row counts, labels, random seed, SHA-256 file hashes and exact cross-split duplicate count | Yes, metadata only |
 
+**Preserve existing datasets:** Re-running this preparator in the same
+output directory is intentionally **refused** when any of the three JSONL
+files or `manifest.json` already exists. This prevents accidental
+overwriting of pinned local inputs, the sealed test split and manifest
+hashes. If a new copy is genuinely needed, explicitly select a new
+directory under ignored `local-results/` and preserve the earlier copy.
+Do not delete or rewrite Andrea's already prepared files. The team
+experiment runbooks below are historical context only; shared
+hardware-based exercises are deferred until all project phases and bug
+fixes are complete.
+
 Use `--pilot-size 200 --seed 20261107` (defaults). The tool may produce fewer than 200 pilot rows if either class has fewer than 100 training examples; the manifest reports both requested and actual counts. Do not silently duplicate data to reach 200. Do not alter upstream labels without independent review.
 
 **Important separation:** `expected_risk_guards` describes the upstream prompt-injection risk label. `policy_required_guards` describes mandatory YAML-policy obligations. All deepset examples are prompt-only; a malicious prompt does **not** imply that the current external-document policy automatically requires the injection check. The dataset must never generate `TrustedContext` from text alone.
