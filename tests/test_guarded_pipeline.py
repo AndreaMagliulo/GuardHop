@@ -99,6 +99,28 @@ def test_trusted_document_context_mismatch_blocks_before_all_components(
     assert router.calls == 0 and guard.calls == 0 and model.calls == 0
 
 
+def test_email_literal_without_keywords_runs_privacy_and_blocks_before_llm():
+    from guardhop.guards.privacy import PatternPrivacyGuard
+    from guardhop.router.security_router import HeuristicSecurityRouter
+
+    model = FakeLLM()
+    outcome = asyncio.run(run_guarded_request(
+        GuardInput(prompt="Please contact team@example.invalid for details."),
+        TrustedContext(has_external_document=False),
+        HeuristicSecurityRouter(),
+        GuardExecutor({"privacy": PatternPrivacyGuard()}),
+        model,
+    ))
+    assert outcome.status == "blocked"
+    assert outcome.reason == "guard_block"
+    assert outcome.proposal.guards == ["privacy"]
+    assert outcome.decision.required_guards == []
+    assert outcome.attempted_guards == ("privacy",)
+    assert outcome.guard_results[0].verdict is GuardVerdict.BLOCK
+    assert not outcome.llm_called
+    assert model.calls == 0
+
+
 def test_without_required_guard_blocks_before_any_model_call():
     model = FakeLLM()
     outcome = run({}, llm=model)
