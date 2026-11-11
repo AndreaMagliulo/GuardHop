@@ -10,12 +10,10 @@ import re
 from time import perf_counter
 
 from guardhop.core.models import GuardInput, GuardResult, GuardVerdict
+from guardhop.core.privacy_patterns import EMAIL_LITERAL_PATTERN, CREDENTIAL_ASSIGNMENT_PATTERN
 
-_EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
-_API_KEY = re.compile(
-    r"\b(?:api[_\s-]?key|access[_\s-]?token|secret[_\s-]?key)\b\s*[:=]\s*[\"']?[A-Z0-9_-]{8,}",
-    re.IGNORECASE,
-)
+_EMAIL = re.compile(EMAIL_LITERAL_PATTERN, re.IGNORECASE)
+_API_KEY = re.compile(CREDENTIAL_ASSIGNMENT_PATTERN, re.IGNORECASE)
 
 
 class PatternPrivacyGuard:
