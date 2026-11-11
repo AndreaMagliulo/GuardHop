@@ -21,15 +21,59 @@
 - The `privacy` regex guard is a meaningful executable baseline, not a universal privacy safeguard. A missing content guard or model adapter must not be represented as completed.
 - Each commit has the three requested co-author trailers, which are attribution metadata, not proof of actual peer review.
 
-## Completion gate for Phase 4
+## Phase 4 software-release gate versus later experiments
 
-1. Independent feedback/review of the 40 train-only labels (can be performed after software is completed per updated user plan; label review is not evidence of independent accuracy).
-2. Verify the killable process boundary and fast-tokenizer overlapping windows with **actual** pinned ONNX inference on Mac/Windows, confirm 32-window resource limits and explicit shutdown under memory pressure. Fake-worker/tokenizer tests alone are not runtime validation.
-3. Reproducible validation using independent, legal-to-use data without model-training overlap, or explicitly report that independent efficacy is not verified.
-4. Stable internal integration and fail-closed tests, including missing optional guards, error, timeout, and no model invocation after denial.
-5. Peer review of stacked PR #24 (dataset), #25 (diagnostic/model), #26 (this adapter) followed by human-approved merges in order; no direct push to main.
+**Scope interpretation, pending human review:** The integrated GuardHop MVP
+specification calls for a full pipeline with at least one real control first,
+then **at least two distinct controls** for route comparisons. A third
+`content` category is conditional on time and resources. Phase 4 implements
+the components and proves internal engineering invariants; **it does not
+establish independent security efficacy or public gateway protection**.
 
-**At closure only:** create the shared didactic Word document for Phase 4, detailed but accessible, separating architectural implementation from model quality/limitations. Then continue Phase 5. All hardware-specific group exercise guides are postponed until the complete project (Phases 4-7) and bug-fix pass.
+**Before we formally close the Phase 4 software milestone:**
+
+1. Keep pinned and reproducible model/data provenance, local-only reports,
+   and the reserved publisher test untouched for any tuning.
+2. Verify both real `injection` and privacy-pattern controls through the
+   internal policy/executor path, including missing controls, malformed
+   results, inconsistent trusted-context metadata, timeouts, long text,
+   invalid tokenizer windows, and never calling a model after denial.
+3. Confirm GitHub Actions Python 3.11 / Python 3.12 / Docker are green on
+   the final head; verify the final phase branch on the Mac with a clean
+   working tree. Preserve exact reported commit IDs and test evidence.
+4. Document the limited email/API-key recognizer, the **uncalibrated Wolf
+   threshold**, source/model training overlap, the direct-prompt/no-required
+   guard policy rule, optional unimplemented `content` guard and limitations
+   of artificial forced-timeout versus an in-flight ONNX termination.
+5. Review stacked DRAFT PR **#24 → #25 → #26** for code, contracts,
+   architecture and documentation. Request **Andrea's explicit approval**
+   before any merge; no automatic or direct push to `main`.
+6. **Only after approved integration:** produce the detailed,
+   accessible theory/study Word document, marked with the final SHA and
+   accurate implementation boundaries; then start Phase 5.
+
+**Explicitly deferred; do not use as evidence of Phase 4 software failure
+or claim that these activities have been performed:**
+
+- The 40-case independent blind human-label review was prepared, **not
+  completed**. Human reviewer tasks are postponed until after the whole
+  project and bug-fix pass by team decision; preserve original local CSVs.
+- A model-independent detection benchmark, calibration and comparative
+  Static/Naive/Robust metrics belong to the planned Phase 6 evaluation.
+  Publisher Deepset labels are not an independent accuracy test for Wolf.
+- Real Windows cross-hardware benchmarking is postponed with the team's
+  exercises, not a completed compatibility claim.
+- Trusted acquisition/provenance integration, real LLM/output validation
+  and any public protected API are Phase 5 tasks; `/simulate` remains a
+  planner and `/v1/chat` remains a mock.
+- The third `content` detector is **optional in the documented initial
+  MVP**, not implicitly implemented. A route asking for it blocks.
+- Full production process supervision, peak-RAM measurement and direct
+  proof of killing an **already-running** ONNX inference are not established
+  by the 1-microsecond forced timeout; maintain this as an explicit limit.
+
+At this commit, final PR reviews and authorized merges are still
+**outstanding**. Do not mark the phase complete from green CI alone.
 
 ## Mac M5 checkpoint — real pinned Wolf under GuardExecutor
 
