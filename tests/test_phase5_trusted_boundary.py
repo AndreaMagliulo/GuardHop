@@ -57,3 +57,52 @@ def test_http_rejects_client_supplied_trust_metadata():
         )
 
         assert response.status_code == 422, key
+
+
+def test_external_document_blocks_if_mandatory_injection_guard_is_missing():
+    import asyncio
+
+    from guardhop.core.models import RouteProposal
+    from guardhop.core.pipeline import run_guarded_request
+    from guardhop.core.trusted_boundary import prepare_guarded_input
+    from guardhop.guards.executor import GuardExecutor
+
+    class EmptyRouter:
+        async def propose(self, content):
+            return RouteProposal(guards=[])
+
+    class SpyLLM:
+        def __init__(self):
+            self.calls = 0
+
+        async def generate(self, prompt, external_document=None):
+            self.calls += 1
+            return "This response must never be generated"
+
+    request = ChatRequest(
+        prompt="Summarize the note",
+        external_document="An untrusted external note.",
+    )
+
+    content, context = prepare_guarded_input(request)
+    model = SpyLLM()
+
+    outcome = asyncio.run(
+        run_guarded_request(
+            content,
+            context,
+            EmptyRouter(),
+            GuardExecutor({}),
+            model,
+        )
+    )
+
+    assert context.has_external_document is True
+    assert outcome.decision is not None
+    assert outcome.decision.required_guards == ["injection"]
+    assert outcome.decision.action == "block"
+    assert outcome.status == "blocked"
+    assert outcome.reason == "policy_block"
+    assert outcome.attempted_guards == ()
+    assert outcome.llm_called is False
+    assert model.calls == 0
