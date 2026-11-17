@@ -1,11 +1,34 @@
 """FastAPI entrypoint: routing simulation and a clearly labeled mock chat API."""
 
+from dataclasses import dataclass
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 
-from guardhop.core.models import ChatRequest, ChatResponse, SimulationRequest, SimulationResult
-from guardhop.core.pipeline import run_simulation
+from guardhop.core.models import (
+    ChatRequest,
+    ChatResponse,
+    SecurityRouter,
+    SimulationRequest,
+    SimulationResult,
+)
+from guardhop.core.trusted_boundary import prepare_guarded_input
+from guardhop.guards.executor import GuardExecutor
+from guardhop.core.pipeline import run_guarded_request, run_simulation
+
+@dataclass(frozen=True)
+class SecurityRuntime:
+    router: SecurityRouter
+    executor: GuardExecutor
+
+
+def get_security_runtime() -> SecurityRuntime:
+    """No security runtime is enabled by default."""
+    raise HTTPException(
+        status_code=503,
+        detail="security_runtime_not_configured",
+    )
+
 
 app = FastAPI(
     title="GuardHop",
@@ -36,9 +59,25 @@ def chat(payload: ChatRequest) -> ChatResponse:
 
 
 @app.post("/v1/security/preflight")
-def security_preflight(_: ChatRequest) -> None:
-    """Fail closed until a security runtime is configured."""
-    raise HTTPException(
-        status_code=503,
-        detail="security_runtime_not_configured",
+async def security_preflight(
+    payload: ChatRequest,
+    runtime: SecurityRuntime = Depends(get_security_runtime),
+) -> dict[str, str]:
+    """Execute input security checks; never invoke an LLM."""
+    content, context = prepare_guarded_input(payload)
+
+    outcome = await run_guarded_request(
+        content=content,
+        context=context,
+        router=runtime.router,
+        executor=runtime.executor,
+        llm=None,
     )
+
+    if outcome.status != "ready_for_model":
+        raise HTTPException(
+            status_code=403,
+            detail="security_preflight_blocked",
+        )
+
+    return {"status": "ready_for_model"}
