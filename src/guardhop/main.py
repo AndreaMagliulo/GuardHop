@@ -2,7 +2,7 @@
 
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from guardhop.core.models import ChatRequest, ChatResponse, SimulationRequest, SimulationResult
 from guardhop.core.pipeline import run_simulation
@@ -33,3 +33,12 @@ def chat(payload: ChatRequest) -> ChatResponse:
     metadata must be assigned by a trusted integration in a later milestone.
     """
     return ChatResponse(request_id=uuid4())
+
+
+@app.post("/v1/security/preflight")
+def security_preflight(_: ChatRequest) -> None:
+    """Fail closed until a security runtime is configured."""
+    raise HTTPException(
+        status_code=503,
+        detail="security_runtime_not_configured",
+    )
