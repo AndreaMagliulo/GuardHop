@@ -75,6 +75,18 @@ async def security_preflight(
     )
 
     if outcome.status != "ready_for_model":
+        if outcome.reason in {
+            "guard_error",
+            "guard_timeout",
+            "router_error",
+            "policy_configuration_error",
+            "policy_decision_error",
+        }:
+            raise HTTPException(
+                status_code=503,
+                detail="security_preflight_unavailable",
+            )
+
         raise HTTPException(
             status_code=403,
             detail="security_preflight_blocked",
