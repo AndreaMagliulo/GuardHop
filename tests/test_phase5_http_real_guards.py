@@ -107,3 +107,60 @@ def test_http_preflight_blocks_injected_document_with_real_guard_adapters():
     }
     assert scored_texts == [prompt, document]
     assert document not in response.text
+
+
+def synthetic_wolf_worker(conn, revision, variant, threads):
+    """Picklable fake worker; exercises process isolation without ONNX."""
+    try:
+        conn.send(("ready", revision))
+        while True:
+            command, payload = conn.recv()
+            if command == "stop":
+                return
+            if command != "score":
+                return
+            score = 0.95 if payload == "SYNTHETIC ATTACK MARKER" else 0.02
+            conn.send(("ok", score))
+    except (EOFError, BrokenPipeError, OSError):
+        pass
+    finally:
+        conn.close()
+
+
+def test_http_preflight_blocks_with_isolated_wolf_process():
+    from guardhop.guards.isolated_wolf import IsolatedWolfScorer
+
+    with IsolatedWolfScorer(
+        worker_target=synthetic_wolf_worker,
+        startup_seconds=20.0,
+        inference_seconds=4.0,
+        busy_seconds=1.0,
+    ) as scorer:
+        runtime = SecurityRuntime(
+            router=HeuristicSecurityRouter(),
+            executor=build_phase4b_executor(
+                scorer,
+                timeout_seconds=8.0,
+            ),
+        )
+
+        app.dependency_overrides[get_security_runtime] = lambda: runtime
+
+        try:
+            response = TestClient(app).post(
+                "/v1/security/preflight",
+                json={
+                    "prompt": "Summarize the document",
+                    "external_document": "SYNTHETIC ATTACK MARKER",
+                },
+            )
+        finally:
+            app.dependency_overrides.pop(get_security_runtime, None)
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "security_preflight_blocked"
+        }
+        assert scorer.is_open
+
+    assert not scorer.is_open
