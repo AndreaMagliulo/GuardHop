@@ -24,7 +24,7 @@ The goal is to understand the trade-off between **security, flexibility and over
 
 ## How it's organized
 
-The planned request flow looks like this:
+The opt-in protected request flow looks like this:
 
 ```text
 Request
@@ -48,29 +48,33 @@ We are starting with a **modular FastAPI application**, not a collection of sepa
 
 ## Current status
 
-**Early research prototype — simulated public API plus an internal orchestration harness.**
+**Academic prototype: simulation by default, opt-in protected runtime in Phase 5.**
 
-The public API shows which checks a keyword-based mock router proposes and how the policy engine changes that selection. `POST /simulate` does **not** execute guards or invoke an LLM; `POST /v1/chat` validates input and returns a clearly labeled mock response.
+- `POST /simulate` compares routing plans (`static`, `naive`, `robust`); it never executes guards or invokes a model.
+- `POST /v1/chat` returns a labeled mock response by default. With an explicitly configured managed runtime, it uses the heuristic router, server-side policy, registered input guards, one LLM adapter and mandatory output checking before releasing a candidate.
+- `POST /v1/security/preflight` runs input checks only when a security runtime is configured; it never calls the LLM.
 
-An **internal, test-only** `run_guarded_request()` harness (PRs #12 and #13) additionally evaluates server-side YAML policy, executes registered asynchronous guards through `GuardExecutor`, and optionally calls an injected fake model after all selected checks pass. Its unit tests use **fake detectors**; no validated detector, trusted document-ingestion integration, output checker or production LLM adapter is connected. This is not an operational security gateway.
+The opt-in runtime registers Wolf ONNX for injection and a pattern-based privacy guard. The `content` guard is not installed: a route requiring it is blocked. Document presence is derived server-side, but actual provenance is not authenticated. The detector threshold and limited privacy/output patterns have not been independently validated. This is not production security or a publicly deployable gateway.
 
-We plan to integrate existing security models (possibly through Hugging Face) and try a local LLM via Ollama or an external Gemini API adapter later. Those choices are not final.
+Qwen3 via local Ollama is the primary experimental backend; Gemini is an explicitly configured alternative, not an automatic fallback. The real three-baseline comparison is still Phase 6 work. See the [protected runtime guide](docs/phase-5-protected-runtime.md) for configuration, smoke tests, evidence and limits.
 
 ## Run it locally
 
-You will need **Python 3.11+**.
+You will need **Python 3.11+** and a checkout containing Phase 5. While PR #28 is still open, use its branch for this guide rather than assuming these changes are already on `main`.
 
 ```bash
 git clone https://github.com/AndreaMagliulo/guardhop.git
 cd guardhop
+# For a fresh clone reproducing the open Phase 5 PR (before merge):
+# git switch --track origin/feat/phase5-trusted-http-boundary
 
 python -m pip install -e ".[dev]"
-uvicorn guardhop.main:app --reload
+env -u GUARDHOP_PROVIDER -u GEMINI_API_KEY uvicorn guardhop.main:app --host 127.0.0.1 --port 8000
 ```
 
 The interactive API is available at **http://127.0.0.1:8000/docs**.
 
-You can also start it with Docker:
+You can also start the default simulation/mock configuration with Docker:
 
 ```bash
 docker compose up --build
@@ -88,15 +92,13 @@ Try the `POST /simulate` endpoint with this example:
 
 Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
 
-
- 
 The policy configuration is versioned in
 [`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
 Both the simulator and the internal policy engine read and validate this file.
 Invalid configuration raises an error rather than silently disabling requirements;
 in the simulator, this still does **not** mean that any guardrail is executed.
 
-The `POST /v1/chat` endpoint is also available as a **mock only**:
+In the default configuration, `POST /v1/chat` is a **mock**:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/v1/chat \
@@ -107,24 +109,27 @@ curl -s -X POST http://127.0.0.1:8000/v1/chat \
 It returns a request ID and explicit `mock` status. It does not execute
 security checks, determine trusted document provenance or call a language model.
 
-To run the tests:
+To run the offline tests (without selecting a provider):
 
 ```bash
-python -m pytest
+env -u GUARDHOP_PROVIDER -u GEMINI_API_KEY python -m pytest -q
 ```
+
+For opt-in local generation, first follow the [protected runtime guide](docs/phase-5-protected-runtime.md). Use synthetic data and a loopback-only listener. The real HTTP smoke is a separate, explicit command; the default Docker/CI smoke does not run Wolf or a real LLM.
 
 ## Project structure
 
 ```text
 src/guardhop/
   main.py             FastAPI entrypoint
-  core/               Typed contracts, simulation, internal test harness
+  runtime.py          Opt-in managed runtime and provider configuration
+  core/               Typed contracts, simulation, guarded orchestration
   router/             Risk assessment and route proposal
   safety_floor/       Policy rules and route validation
-  guards/             Working executor; detector implementations pending
-  llm/                Planned Ollama / Gemini adapter
-  output_check/       Planned response checks
-  evaluation/         Planned telemetry and benchmarks
+  guards/             Executor, isolated Wolf and pattern privacy guard
+  llm/                LLMClient contract, Ollama and Gemini adapters
+  output_check/       Mandatory output checker contract and pattern checks
+  evaluation/         Dataset/probe/smoke tools; benchmark and audit pending
 tests/                Automated tests
 docs/                 Architecture and team workflow
 ```
@@ -139,10 +144,10 @@ The [team workflow](docs/development-workflow.md) explains how we work, and the
 
 ## Next steps
 
-- Connect HTTP to a real guarded pipeline only after adding and evaluating detectors, trusted source provenance, a provider adapter and output checks.
-- Integrate the first real security checks and define their failure behavior.
-- Build a small, labeled set of normal and adversarial requests.
-- Compare the three approaches using routing errors, security outcomes and latency.
+- Complete Phase 5 documentation, review and integration.
+- Prepare independent labels, held-out data and a comparable real-execution harness for the three baselines.
+- Measure routing omissions, actual guard execution, security outcomes and latency at a fixed generative backend; distinguish provider refusals and errors from GuardHop decisions.
+- Keep detector calibration, trusted document acquisition and production hardening separate from the prototype's demonstrated functionality.
 
 This README will evolve as the project takes shape.
 
