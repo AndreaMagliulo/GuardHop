@@ -47,10 +47,22 @@ class FakeLLM:
         return "synthetic, unfiltered model output"
 
 
+class RecordingPassOutputChecker:
+    """Test double only: explicitly approve and record synthetic model output."""
+
+    def __init__(self):
+        self.outputs = []
+
+    async def check(self, output: str) -> GuardVerdict:
+        self.outputs.append(output)
+        return GuardVerdict.PASS
+
+
 def test_real_router_with_two_passing_fake_guards_reaches_fake_model():
     injection = FakeGuard("injection")
     privacy = FakeGuard("privacy")
     model = FakeLLM()
+    checker = RecordingPassOutputChecker()
     outcome = asyncio.run(run_guarded_request(
         content=GuardInput(
             prompt="Please check this email address",
@@ -60,10 +72,14 @@ def test_real_router_with_two_passing_fake_guards_reaches_fake_model():
         router=HeuristicSecurityRouter(),
         executor=GuardExecutor({"injection": injection, "privacy": privacy}),
         llm=model,
+        output_checker=checker,
     ))
 
     assert outcome.status == "completed"
-    assert outcome.reason == "unfiltered_test_model_response"
+    assert outcome.reason == "output_check_passed"
+    assert outcome.llm_called is True
+    assert outcome.model_output == "synthetic, unfiltered model output"
+    assert checker.outputs == [outcome.model_output]
     assert outcome.proposal.guards == ["privacy"]
     assert outcome.decision.required_guards == ["injection"]
     assert outcome.decision.selected_guards == ["injection", "privacy"]

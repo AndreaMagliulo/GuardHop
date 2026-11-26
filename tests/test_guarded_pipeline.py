@@ -57,12 +57,27 @@ class FakeLLM:
         return "a synthetic test response"
 
 
-def run(guards, proposal=(), external=True, llm=None, timeout=1.0, router_fails=False):
+class RecordingPassOutputChecker:
+    """Test double only: explicitly approve and record synthetic model output."""
+
+    def __init__(self):
+        self.outputs = []
+
+    async def check(self, output: str) -> GuardVerdict:
+        self.outputs.append(output)
+        return GuardVerdict.PASS
+
+
+def run(
+    guards, proposal=(), external=True, llm=None, timeout=1.0,
+    router_fails=False, *, output_checker=None,
+):
     content = GuardInput(prompt="Summarize the document", external_document="untrusted sample")
     ctx = TrustedContext(has_external_document=external)
     executor = GuardExecutor(guards, timeout_seconds=timeout)
     return asyncio.run(run_guarded_request(
-        content, ctx, FakeRouter(proposal, fails=router_fails), executor, llm
+        content, ctx, FakeRouter(proposal, fails=router_fails), executor, llm,
+        output_checker=output_checker,
     ))
 
 
@@ -159,8 +174,12 @@ def test_without_required_guard_blocks_before_any_model_call():
 def test_router_omits_injection_but_policy_enforces_and_guard_runs():
     guard = FakeGuard("injection")
     model = FakeLLM()
-    result = run({"injection": guard}, llm=model)
+    checker = RecordingPassOutputChecker()
+    result = run({"injection": guard}, llm=model, output_checker=checker)
     assert result.status == "completed"
+    assert result.reason == "output_check_passed"
+    assert result.model_output == "a synthetic test response"
+    assert checker.outputs == [result.model_output]
     assert result.decision.proposed_guards == []
     assert result.decision.required_guards == ["injection"]
     assert result.attempted_guards == ("injection",)
@@ -238,10 +257,14 @@ def test_router_exception_blocks_before_guard():
 
 def test_provider_error_is_not_reported_as_success():
     model = FakeLLM(fails=True)
-    result = run({"injection": FakeGuard()}, llm=model)
+    checker = RecordingPassOutputChecker()
+    result = run({"injection": FakeGuard()}, llm=model, output_checker=checker)
     assert result.status == "blocked"
     assert result.reason == "llm_error"
     assert result.llm_called is True
+    assert model.calls == 1
+    assert result.model_output is None
+    assert checker.outputs == []
 
 
 def test_executing_blocked_route_never_runs_guard():
