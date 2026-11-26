@@ -16,7 +16,7 @@ from guardhop.core.models import (
     SecurityRouter, SimulationRequest, SimulationResult, TrustedContext,
 )
 from guardhop.guards.executor import GuardExecutor
-from guardhop.llm.client import LLMClient
+from guardhop.llm.client import LLMClient, ProviderInputTooLarge, ProviderRefusal
 from guardhop.output_check.checker import OutputChecker
 from guardhop.safety_floor.config import PolicyConfigurationError
 from guardhop.safety_floor.engine import simulate_route
@@ -111,6 +111,20 @@ async def run_guarded_request(
                 attempted_guards=result.attempted_guards,
                 guard_results=result.results, llm_called=True,
             )
+    except ProviderRefusal:
+        return PipelineOutcome(
+            status="blocked", reason="llm_provider_refusal",
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results, llm_called=True,
+        )
+    except ProviderInputTooLarge:
+        return PipelineOutcome(
+            status="blocked", reason="llm_input_too_large",
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results, llm_called=True,
+        )
     except Exception:
         return PipelineOutcome(
             status="blocked", reason="llm_error",

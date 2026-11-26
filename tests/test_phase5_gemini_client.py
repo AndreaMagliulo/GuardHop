@@ -91,10 +91,15 @@ def test_gemini_fail_closed(failure):
             raise httpx.ReadTimeout(marker, request=request)
         if failure == "prompt_block":
             data["promptFeedback"] = {"blockReason": "SAFETY"}
+            data["candidates"] = []
         if failure == "output_block":
             candidate["finishReason"] = "SAFETY"
         if failure == "safety_rating":
-            candidate["safetyRatings"] = [{"blocked": True}]
+            candidate["finishReason"] = "SAFETY"
+            candidate["safetyRatings"] = [{
+                "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
+                "probability": "HIGH", "blocked": True,
+            }]
         return httpx.Response(200, json=data)
 
     client = GeminiClient(api_key=KEY, transport=httpx.MockTransport(handler))
