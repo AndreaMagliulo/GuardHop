@@ -136,6 +136,18 @@ docs/                 Architecture and team workflow
 
 See [the architecture notes](docs/architecture.md), [internal guard-execution harness](docs/guard-execution-harness.md), [Fase 2 laboratory](docs/phase-2-learning-lab.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
 
+## Team and contributors
+
+GuardHop is a collaborative SAPD project developed by:
+
+- [AndreaMagliulo](https://github.com/AndreaMagliulo)
+- [ale-L1](https://github.com/ale-L1)
+- [Lara848](https://github.com/Lara848)
+- [giovannig003](https://github.com/giovannig003)
+
+The team contributed to the Phase 5 milestone through collaborative
+design, development and review activities.
+
 ## Team workflow
 
 We use short task branches, pull requests and Mob Programming sessions.
