@@ -124,6 +124,7 @@ def test_chat_failure_outcomes_are_distinct_and_sanitized(monkeypatch, configure
         assert response.status_code == status
         assert response.json() == {"detail": detail}
         assert MARKER not in response.text and ANSWER not in response.text
+        assert response.headers["cache-control"] == "no-store"
         assert "demo@example.invalid" not in response.text
     assert len(calls) == 1 and calls[0][0] == "ollama"
 
@@ -135,6 +136,7 @@ def test_missing_output_checker_stops_before_provider(configured):
         response = client.post("/v1/chat", json=PAYLOAD)
         assert response.status_code == 503
         assert response.json() == {"detail": "security_chat_unavailable"}
+        assert response.headers["cache-control"] == "no-store"
     assert calls == []
 
 
@@ -145,13 +147,16 @@ def test_dead_worker_blocks_even_direct_chat(configured):
         response = client.post("/v1/chat", json={"prompt": "Hello"})
         assert response.status_code == 503
         assert response.json() == {"detail": "security_runtime_unavailable"}
+        assert response.headers["cache-control"] == "no-store"
     assert calls == []
 
 
 def test_configured_mode_without_lifespan_does_not_fall_back_to_mock(configured):
     calls, _, workers, _ = configured
     client = TestClient(app)  # no context manager, so lifespan is deliberately not run
-    assert client.post("/v1/chat", json=PAYLOAD).status_code == 503
+    response = client.post("/v1/chat", json=PAYLOAD)
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "no-store"
     assert client.get("/health").status_code == 503
     assert not calls and not workers
 
@@ -171,6 +176,7 @@ def test_http_validation_does_not_echo_untrusted_content(configured, path):
             response = client.post(path, json=payload)
             assert response.status_code == 422
             assert response.json() == {"detail": "invalid_request"}
+            assert response.headers["cache-control"] == "no-store"
             assert MARKER not in response.text
     assert calls == [] and scored == []
 
@@ -187,5 +193,6 @@ def test_unexpected_pipeline_error_does_not_expose_diagnostic(monkeypatch, confi
         response = client.post("/v1/chat", json=PAYLOAD)
         assert response.status_code == 503
         assert response.json() == {"detail": "security_chat_unavailable"}
+        assert response.headers["cache-control"] == "no-store"
         assert MARKER not in response.text
     assert calls == []

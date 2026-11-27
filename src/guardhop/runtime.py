@@ -38,7 +38,7 @@ class SecurityRuntime:
 
 @dataclass(frozen=True)
 class ManagedSecurityRuntime(SecurityRuntime):
-    """Complete application-owned assembly for the future protected chat."""
+    """Complete application-owned assembly for the opt-in protected chat."""
     provider: Literal["ollama", "gemini"]
     llm: LLMClient
     output_checker: OutputChecker
