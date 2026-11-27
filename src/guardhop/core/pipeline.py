@@ -7,15 +7,17 @@ components; no production guard or LLM provider is configured by default.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Literal
 
 from guardhop.core.models import (
-    GuardInput, GuardName, GuardResult, RouteDecision, RouteProposal,
+    GuardInput, GuardName, GuardResult, GuardVerdict, RouteDecision, RouteProposal,
     SecurityRouter, SimulationRequest, SimulationResult, TrustedContext,
 )
 from guardhop.guards.executor import GuardExecutor
-from guardhop.llm.client import LLMClient
+from guardhop.llm.client import LLMClient, ProviderInputTooLarge, ProviderRefusal
+from guardhop.output_check.checker import OutputChecker
 from guardhop.safety_floor.config import PolicyConfigurationError
 from guardhop.safety_floor.engine import simulate_route
 from guardhop.safety_floor.runtime_policy import ConfiguredPolicyEngine
@@ -43,6 +45,8 @@ async def run_guarded_request(
     router: SecurityRouter,
     executor: GuardExecutor,
     llm: LLMClient | None = None,
+    *,
+    output_checker: OutputChecker | None = None,
 ) -> PipelineOutcome:
     """Validate route, execute required controls, then optionally invoke a model.
 
@@ -90,6 +94,14 @@ async def run_guarded_request(
             guard_results=result.results,
         )
 
+    if output_checker is None:
+        return PipelineOutcome(
+            status="blocked", reason="output_checker_not_configured",
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results,
+        )
+
     try:
         output = await llm.generate(content.prompt, content.external_document)
         if not isinstance(output, str):
@@ -99,6 +111,20 @@ async def run_guarded_request(
                 attempted_guards=result.attempted_guards,
                 guard_results=result.results, llm_called=True,
             )
+    except ProviderRefusal:
+        return PipelineOutcome(
+            status="blocked", reason="llm_provider_refusal",
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results, llm_called=True,
+        )
+    except ProviderInputTooLarge:
+        return PipelineOutcome(
+            status="blocked", reason="llm_input_too_large",
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results, llm_called=True,
+        )
     except Exception:
         return PipelineOutcome(
             status="blocked", reason="llm_error",
@@ -107,10 +133,28 @@ async def run_guarded_request(
             guard_results=result.results, llm_called=True,
         )
 
-    # No output guard has been implemented; do not expose this helper as
-    # a production HTTP endpoint or treat the output as security-approved.
+    try:
+        verdict = await asyncio.wait_for(output_checker.check(output), timeout=5.0)
+    except TimeoutError:
+        verdict = GuardVerdict.TIMEOUT
+    except Exception:
+        verdict = GuardVerdict.ERROR
+
+    if verdict is not GuardVerdict.PASS:
+        reason = (
+            "output_check_blocked" if verdict is GuardVerdict.BLOCK else
+            "output_check_timeout" if verdict is GuardVerdict.TIMEOUT else
+            "output_check_error"
+        )
+        return PipelineOutcome(
+            status="blocked", reason=reason,
+            proposal=proposal, decision=decision,
+            attempted_guards=result.attempted_guards,
+            guard_results=result.results, llm_called=True,
+        )
+
     return PipelineOutcome(
-        status="completed", reason="unfiltered_test_model_response",
+        status="completed", reason="output_check_passed",
         proposal=proposal, decision=decision,
         attempted_guards=result.attempted_guards,
         guard_results=result.results, llm_called=True,

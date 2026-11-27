@@ -1,122 +1,70 @@
-# Architecture v0 — proposal for team review
+# GuardHop architecture - Phase 5 implementation snapshot
 
-## Goal
+**Scope:** describes the Phase 5 prototype and identifies planned work; team review and integration are separate from this snapshot. Earlier phase reports and ADRs record the historical design. See the [runtime guide](phase-5-protected-runtime.md), [contracts](interface-contracts.md) and [threat model](threat-model.md).
 
-Study the choice and enforcement of security-control routes in front of an LLM. The router's output is a *proposal*; an independent policy component decides whether that route satisfies mandatory requirements.
+## Goal and architectural style
+
+Study security-control route selection in front of an LLM, not invent a new detector. The router proposes; an independent policy component enforces mandatory controls. GuardHop is a modular monolith in Python/FastAPI, with an HTTP client-server boundary. The internal pipeline is composed of modules with explicit contracts; the isolated Wolf process and the external/local generation service are runtime dependencies, not independently deployed GuardHop microservices.
 
 ## Main building blocks
 
-| Component | Responsibility | Trust assumption |
-|---|---|---|
-| Gateway API / Input adapter | Accept requests and distinguish user instructions from external documents | Provenance must come from the gateway, not from text supplied by an attacker |
-| Risk profiler / Router | Propose relevant security controls | Output is fallible and potentially adversarially influenced |
-| Policy engine / Route validator | Apply required-control invariants and safe fallback | Trusted configuration, not editable through prompts |
-| Guard registry / Executor | Resolve guard IDs and execute selected checks | Missing or failed mandatory checks must not be silently skipped |
-| LLM adapter | Send approved requests to one target model (candidate: Gemini) | Provider safety filters are distinct from gateway protection |
-| Output check | Inspect replies before returning them | Must be explicitly implemented and measured |
-| Audit/evaluation | Record proposed route, enforced route, executed guards, outcomes, costs | Logs must distinguish *planned* from *executed* |
+| Component / location | Responsibility | Boundary or limitation |
+| --- | --- | --- |
+| `main.py`, `core/trusted_boundary.py` | Validate request; construct server-derived document-presence context | Prompt and document text are untrusted; source origin is not authenticated |
+| `router/` | `HeuristicSecurityRouter` proposes guard IDs using rules | No calibrated confidence or authority to waive mandatory checks |
+| `safety_floor/` | `ConfiguredPolicyEngine` validates proposal against versioned YAML and available guards | Server-side policy; missing selected controls block |
+| `guards/` | `GuardExecutor` executes selected checks sequentially, recording attempted guards and verdicts | Wolf injection and pattern privacy registered in opt-in runtime; content unavailable |
+| `llm/` | `LLMClient` contract; `OllamaClient` or `GeminiClient` | One server-selected backend; provider refusals/errors distinct from guardrail decisions |
+| `output_check/` | `OutputChecker` contract; `PatternOutputChecker` | Limited email/credential and output-length/blank checks; not a general safety classifier |
+| `runtime.py` | Owns configured provider, worker and guard/checker assembly during lifespan | Mock default; startup fails rather than silently falling back; readiness is not an inference probe |
+| `evaluation/` | Dataset preparation, diagnostic probes and reproducible smoke tools | Full comparable benchmark and persistent structured audit are still planned |
 
-## Logical request flow
+Legacy imports `api.py`, `models.py` and `policy.py` are retained for compatibility; use `main.py` and the canonical packages in new code.
 
-```text
-Client
-  -> Gateway (assign trusted provenance)
-  -> Router (proposed guard IDs)
-  -> Policy validator (mandatory guards + failure policy)
-  -> Guard executor (internal harness only; fake guards in tests)
-  -> LLM adapter (not implemented yet)
-  -> Output validation (not implemented yet)
-  -> Client
-```
-
-### Initial policy example
-
-For a request containing an `external_document`, the integration marks it as untrusted content and requires the `injection` guard. The router may propose more checks; it cannot remove that requirement in robust mode.
-
-**Important limitation:** `/simulate` only *selects* routes; `/v1/chat` remains mock. Separately, the internal `run_guarded_request()` harness can execute injected `SecurityGuard` objects via `GuardExecutor` (PR #13), with synthetic test doubles and no production detector. The configured policy protects the **route and execution invariants**, not detection effectiveness or end-to-end security.
-
-### Failure behavior implemented in the internal harness
-
-`ConfiguredPolicyEngine` blocks unavailable selected guards. `GuardExecutor` stops on a missing check, `BLOCK`, `ERROR`, `TIMEOUT`, exceptions or inconsistent results; only explicit `PASS` permits the next step. `run_guarded_request()` also blocks on router, policy and optional test-provider errors. These failure paths are covered by **fake-based unit tests**. Production detector/provider behavior and safe fallbacks still require separate implementation and evaluation.
-
-## Architecture and SAPD
-
-- **Patterns/styles:** API gateway / client-server boundary; modular components with explicit interfaces; a configurable pipeline of guards; external policy enforcement.
-- **Quality attributes:** security (mandatory invariants), modifiability (replaceable guards), latency (selective execution), observability (route trace), availability (fallback policy).
-- **Trade-off:** a full static pipeline has predictable coverage but higher overhead; adaptive routing saves checks but adds an attackable decision point.
-- **MAPE-K mapping (conceptual, not yet implemented):** Monitor requests/telemetry; Analyze risk; Plan guard selection; Execute validated route; Knowledge contains policy/control catalog and evaluations.
-
-## Decisions still open
-
-1. Guard interface (input/output fields, scoring, timeouts).
-2. Which Hugging Face detectors are feasible and how to validate them independently.
-3. Gemini API versus local LLM for the end-to-end demo.
-4. Policy semantics for external content, secrets and mandatory output checks.
-5. How to separate attacker routing success from end-to-end model response safety.
-
-See `docs/decisions/0001-modular-prototype.md` and `docs/threat-model.md`.
-
-
-## Modular source tree
-
-The repository is organized under `src/guardhop/` into `core/`, `router/`, `safety_floor/`, `guards/`, `llm/`, `output_check/` and `evaluation/`. These are **modules inside one application**, not independently deployed microservices.
-
-The route validator belongs to `safety_floor/` rather than `router/`: the router's proposal must not be authoritative. An internal execution engine now exists in `guards/executor.py`; risk classifiers, real guard implementations and production LLM integration remain future work.
-
-Old `api.py`, `models.py` and `policy.py` imports are kept temporarily for compatibility; new code should use `main.py` and the packages above.
-
-See `docs/development-workflow.md` for ownership and integration steps.
-
-## Interface proposal for the first implementation
-
-The typed interface proposal is in [component contracts](interface-contracts.md) and [ADR-0002](decisions/0002-policy-authority.md). It separates the router's suggested `RouteProposal`, server-assigned `TrustedContext`, policy-approved `RouteDecision` and actual `GuardResult`.
+## Component-and-connector view (protected chat)
 
 ```mermaid
 flowchart TD
-    A[Gateway and trusted source metadata] --> B[Security router]
-    A --> C[Policy engine]
-    B -->|Proposed route| C
-    C -->|Validated selection or block| D[Guard executor - internal harness]
-    D -->|Only if all required guards pass| E[LLM adapter - planned]
-    E --> F[Output check - planned]
+    A[Client JSON] --> B[FastAPI / trusted boundary]
+    B -->|Untrusted content| C[Heuristic router]
+    B -->|Server-derived context| D[Independent policy]
+    C -->|RouteProposal| D
+    D -->|Validated RouteDecision| E[GuardExecutor]
+    D -->|Block| X[Sanitized rejection]
+    E -->|All selected guards pass| F[LLMClient adapter]
+    E -->|Block or operational failure| X
+    F -->|Candidate text| G[PatternOutputChecker]
+    F -->|Refusal or failure| X
+    G -->|PASS| H[ProtectedChatResponse]
+    G -->|Block or operational failure| X
 ```
 
-The current `/simulate` endpoint **does not** implement `GuardResult` execution. Its caller-controlled document field demonstrates a rule based on field presence but does not authenticate document origin. Provenance enforcement belongs in the future gateway integration.
+The protected endpoint uses `run_guarded_request()` with real registered components. The router is advisory; `RouteProposal`, `RouteDecision`, `attempted_guards`, and `GuardResult` describe different stages and cannot be equated. The orchestrator invokes the LLM only after successful input execution and only if an output checker is configured. It releases text only on an explicit output PASS. An empty selected route can legitimately occur under the narrow current policy; `guards_executed` describes whether input results exist, not a universal security guarantee.
 
+`POST /simulate` is still a separate planning path and never runs detectors or a provider. The default `POST /v1/chat` remains mock, and configured `POST /v1/security/preflight` runs the input path without generation. A simulation mode supplied by a caller is not a protected-chat policy setting.
 
-## Safety Floor policy configuration (proposed)
+## Policy and failure semantics
 
-The policy file is `src/guardhop/safety_floor/security_policies.yaml`, kept
-under version control and parsed with `yaml.safe_load`. A Pydantic schema
-validates its version, guard names and required fields; invalid policies do
-not silently turn into an empty list of required checks.
+The canonical policy `src/guardhop/safety_floor/security_policies.yaml` (v1) requires injection checking when a document is present. `prepare_guarded_input` derives this fact from the validated `external_document` field and the pipeline checks consistency. It is conservative classification of field presence, not provenance authentication or a complete policy for all prompt risks. Invalid policy configuration, failed selected checks, missing guards, timeouts or exceptions are not interpreted as success. There is no automatic alternate guard or cloud fallback. `content` remains a known contract identifier but is not in the configured runtime registry.
 
-The first rule requires `injection` whenever the trusted integration
-marks a document as external. For `/simulate`, only the *presence of the
-caller-supplied document field* is checked: source provenance is not yet
-authenticated. The file replaces the earlier demonstration `rules.json`,
-so there is only one active policy configuration.
+The protected HTTP boundary distinguishes security blocks, provider refusals, input-budget rejection and operational failures with generic error bodies; see [HTTP contracts](interface-contracts.md). These are enforceable routing/execution invariants relative to the configured policy and components, not evidence that all attacks are detected.
 
-This change does **not** execute the selected injection guard or make the
-simulator safe for production. The internal Executor (PR #13) now handles
-missing instances, failures and timeouts **when test or future guards are
-injected**; no real detector is registered by default.
+## Allocation and lifecycle
 
-## Unresolved order-of-checks decision
+FastAPI's lifespan initializes `ManagedSecurityRuntime` only when `GUARDHOP_PROVIDER` explicitly selects a real provider. In the Ollama mode it checks the installed tag's expected digest at startup and creates an isolated Wolf scorer plus the local adapter. In Gemini mode the server must have an explicit API key; the provider is remote. `app.state` owns the initialized assembly; shutdown clears the runtime and closes the scorer. The verified real HTTP smoke uses a single worker and loopback-only Uvicorn; it observes `is_open=False` at shutdown, not an independent OS process attestation. The default Docker image and CI check the simulation/mock deployment, not protected Docker execution.
 
-The group proposal depicts **mandatory checks before risk assessment**.
-The present internal harness instead follows **router proposal → independent
-policy validation → execution of mandatory and selected controls → optional
-fake/model call**. In both cases mandatory checks must pass before model
-invocation, but the actual execution ordering and latency differ. This is
-an architectural trade-off to discuss and record in an ADR with the group
-and course contacts; do not claim the two flows are identical or that this
-ordering has been formally approved.
+## Design rationale and quality trade-offs
 
-**Trust boundary:** `TrustedContext` is currently a typed input to the harness,
-not proof of trusted document provenance. A future server integration must
-create it from trustworthy acquisition metadata rather than client-provided
-claims. Currently a request without an external-document flag may legitimately
-select no mandatory guards under the narrowly scoped YAML policy; policy
-coverage is therefore another explicit design decision, not a measured
-security guarantee.
+- **Adapter:** `LLMClient` and concrete Ollama/Gemini clients isolate provider protocols from the orchestration. Provider choice is server-owned. This supports modifiability and comparison without changing the guard pipeline.
+- **Pipeline:** explicit validation, ordered execution, generation, and output checking localize failures and prevent release before the output boundary. This is orchestration with short-circuit behavior; do not infer that every GoF pattern is implemented.
+- **Strategy (experimental design):** Static Full, Naive Adaptive and Robust Adaptive are the planned interchangeable routing/execution strategies. The simulator already exposes three route-planning modes; a common real-execution comparison at fixed model and guard registry is still Phase 6 work. This is distinct from the LLM Adapter.
+- **Security and reliability:** policy independence and fail-closed checks protect defined invariants, at the cost of potential blocking and lower availability. Wolf isolation bounds certain detector failures; this does not establish production reliability.
+- **Performance:** selective checking may reduce overhead, but the independent policy and model startup/execution also cost time. Compare repeated runs under identical conditions, not individual smoke timings.
+- **Testability and observability:** injectable interfaces support offline fault tests. Internal outcome objects preserve attempted guards and results; smoke manifests are local metadata only. A complete structured audit logger is not implemented.
+- **MAPE-K:** conceptual mapping only (monitor requests/traces, analyze risk, plan routes, execute validated checks, knowledge in policy/catalog). There is no implemented closed-loop learning or automatic policy update.
+
+## Decisions and open work
+
+The original proposal depicted execution of mandatory guards before risk assessment. The implemented order is router proposal -> independent policy validation -> execution -> optional generation -> output check. The latter keeps policy authority separate from the router while enforcing mandatory controls before generation. The order is a design trade-off, not a claim of approval by course contacts; see [ADR-0004 (proposed)](decisions/0004-opt-in-managed-runtime.md), [ADR-0001](decisions/0001-modular-prototype.md), [ADR-0002](decisions/0002-policy-authority.md) and [ADR-0003](decisions/0003-execution-fail-closed.md).
+
+Still open: independent detector evaluation and threshold calibration; provenance authentication; content guard scope; full baseline execution, labels and metrics; controlled fault injection and repeatable benchmarks; protected Docker feasibility and production hardening. The primary comparison holds Qwen3 constant; optional Gemini replication is a separate experiment. See [evaluation plan](evaluation.md).

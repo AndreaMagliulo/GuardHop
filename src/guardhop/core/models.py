@@ -123,7 +123,7 @@ class PolicyEngine(Protocol):
 
 
 
-# Public API mock. No provider call is made and no source provenance is authenticated.
+# Public request contract; actual document provenance is not authenticated.
 class ChatRequest(BaseModel):
     """User-controlled text only; security context must come from server integrations."""
 
@@ -155,3 +155,15 @@ class ChatResponse(BaseModel):
     message: str = "Mock endpoint only; no guardrail was executed and no LLM was called."
     guards_executed: Literal[False] = False
     llm_called: Literal[False] = False
+
+
+class ProtectedChatResponse(BaseModel):
+    """A candidate released only after successful guarded generation."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    status: Literal["completed"] = "completed"
+    message: str = Field(min_length=1, max_length=20000)
+    provider: Literal["ollama", "gemini"]
+    guards_executed: bool
+    llm_called: Literal[True] = True

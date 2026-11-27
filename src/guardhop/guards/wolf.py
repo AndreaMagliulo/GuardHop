@@ -1,6 +1,6 @@
-"""Opt-in Wolf Defender Small ONNX injection guard for the internal harness.
+"""Opt-in Wolf Defender Small ONNX injection guard for configured runtimes.
 
-Not wired to HTTP. Model loading is explicit; imports have no network effects.
+Model loading is explicit; imports have no network effects.
 Classifier outputs are uncalibrated signals, not authentication or a safety proof.
 """
 
