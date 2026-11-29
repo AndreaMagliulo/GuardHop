@@ -1,7 +1,7 @@
-"""Sequential, repository-local experiment runner for the existing Robust path.
+"""Sequential local runners for protected Robust and input-only comparison.
 
-This is not yet a three-baseline benchmark or a public gateway option. Only
-use synthetic or appropriately sanitized cases and trusted local components.
+No experimental baseline is a public gateway option. Only use synthetic or
+appropriately sanitized cases and trusted local components.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 from guardhop.core.models import ChatRequest, GuardName, SecurityRouter
 from guardhop.core.trusted_boundary import prepare_guarded_input
 from guardhop.evaluation.capture import capture_guarded_request
+from guardhop.evaluation.comparison import COMPARISON_BASELINES, capture_baseline_preflight
 from guardhop.evaluation.experiment import (
     RunManifest, RunSnapshot, Sha256, TrialKey, TrialObservation,
 )
@@ -42,13 +43,15 @@ def _digest(payload: object) -> str:
 def _prepare_plan(
     run_id: UUID, cases: list[ChatRequest] | tuple[ChatRequest, ...], repetitions: int,
     execution_kind: Literal["offline", "real"], runtime_configuration_sha256: str,
-    executor: GuardExecutor, workload: Literal["preflight", "generation"],
+    executor: GuardExecutor, workload: Literal["preflight", "generation", "comparison_preflight"],
 ) -> tuple[RunManifest, tuple[ChatRequest, ...]]:
+    comparison = workload == "comparison_preflight"
+    baselines = COMPARISON_BASELINES if comparison else ("robust",)
     # Bound the small local workload before copying inputs or running components.
     if (not isinstance(run_id, UUID) or type(repetitions) is not int
             or not 1 <= repetitions <= MAX_TRIALS
             or not isinstance(cases, (list, tuple))
-            or not 1 <= len(cases) <= MAX_TRIALS // repetitions):
+            or not 1 <= len(cases) <= MAX_TRIALS // (repetitions * len(baselines))):
         raise ExperimentRunError("Invalid or oversized experiment plan")
     try:
         runtime_digest = TypeAdapter(Sha256).validate_python(runtime_configuration_sha256)
@@ -66,20 +69,21 @@ def _prepare_plan(
             requests.append(ChatRequest.model_validate_json(case.model_dump_json(warnings=False)))
         frozen_cases = tuple(requests)
         manifest = RunManifest(
-            run_id=run_id,
+            schema_version=2 if comparison else 1, run_id=run_id,
             dataset_sha256=_digest({
                 "schema": "guardhop.synthetic-inputs.v1",
                 "cases": [case.model_dump(mode="json") for case in frozen_cases],
             }),
             configuration_sha256=_digest({
-                "schema": "guardhop.robust-runner.v1",
-                "baseline": "robust",
+                **({"schema": "guardhop.comparison-runner.v1", "baselines": baselines,
+                    "schedule": "case-major-rotating.v1"} if comparison else
+                   {"schema": "guardhop.robust-runner.v1", "baseline": "robust"}),
                 "execution_kind": execution_kind,
                 "workload": workload,
                 "runtime_configuration_sha256": runtime_digest,
                 "available_guards": available_guards,
             }),
-            execution_kind=execution_kind, workload=workload, baselines=("robust",),
+            execution_kind=execution_kind, workload=workload, baselines=baselines,
             case_count=len(frozen_cases), repetitions=repetitions,
         )
     except Exception:
@@ -144,4 +148,46 @@ async def run_robust_experiment(
                 store.append_observation(TrialObservation(key=key, incomplete_reason="capture_failed"))
                 return store.snapshot(manifest.run_id)
             store.append_observation(TrialObservation(key=key, audit=audit))
+    return store.snapshot(manifest.run_id)
+
+
+async def run_comparative_experiment(
+    store: SQLiteAuditStore, *, run_id: UUID, cases: list[ChatRequest] | tuple[ChatRequest, ...],
+    repetitions: int, execution_kind: Literal["offline", "real"],
+    runtime_configuration_sha256: str, router: SecurityRouter, executor: GuardExecutor,
+) -> RunSnapshot:
+    """Run each input-only baseline once per case/repetition using shared components.
+
+    There is no adapter or output checker parameter. Rotate the baseline order
+    by case and repetition to reduce fixed-order bias, not to establish full
+    randomization. Callers must hold configuration fixed; fingerprints identify
+    declared settings, not attested runtime state. No automatic retries.
+    """
+    manifest, frozen_cases = _prepare_plan(
+        run_id, cases, repetitions, execution_kind, runtime_configuration_sha256,
+        executor, "comparison_preflight",
+    )
+    store.create_run(manifest)
+    for case_index, case in enumerate(frozen_cases):
+        for repetition_index in range(manifest.repetitions):
+            offset = (case_index + repetition_index) % len(COMPARISON_BASELINES)
+            order = COMPARISON_BASELINES[offset:] + COMPARISON_BASELINES[:offset]
+            for baseline in order:
+                key = TrialKey(run_id=manifest.run_id, case_index=case_index,
+                               baseline=baseline, repetition_index=repetition_index)
+                try:
+                    record = await capture_baseline_preflight(baseline, case, router, executor)
+                    item = TrialObservation(key=key, comparison=record)
+                except asyncio.CancelledError:
+                    try:
+                        store.append_observation(TrialObservation(key=key, incomplete_reason="cancelled"))
+                    except AuditStoreError:
+                        pass
+                    raise
+                except Exception:
+                    store.append_observation(TrialObservation(key=key, incomplete_reason="capture_failed"))
+                    return store.snapshot(manifest.run_id)
+                # Store outside the capture try block: a write failure must not
+                # become a security observation or cause a retry.
+                store.append_observation(item)
     return store.snapshot(manifest.run_id)

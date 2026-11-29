@@ -51,6 +51,12 @@ def _check_observation(run: RunManifest, item: TrialObservation) -> None:
     if (key.run_id != run.run_id or key.case_index >= run.case_count
             or key.repetition_index >= run.repetitions or key.baseline not in run.baselines):
         raise AuditStoreError("Trial slot is outside the declared run")
+    if run.workload == "comparison_preflight":
+        if item.audit is not None:
+            raise AuditStoreError("Protected audit in comparison run")
+        return
+    if item.comparison is not None:
+        raise AuditStoreError("Comparison observation in protected run")
     audit = item.audit
     if audit is None:
         return
@@ -179,10 +185,12 @@ class SQLiteAuditStore:
                 raise AuditStoreError("Experiment run already registered") from None
 
     def append_observation(self, observation: TrialObservation) -> None:
-        """Insert a captured audit or explicit incomplete marker, never upsert."""
+        """Insert a captured observation or explicit incomplete marker, never upsert."""
         item = _validated(TrialObservation, observation)
         key = item.key
-        trace_id = str(item.audit.trace_id) if item.audit is not None else None
+        trace_id = str(item.trace_id) if item.trace_id is not None else None
+        # Keep the original JSON shape for existing v1 records.
+        payload = item.model_dump_json(exclude={"comparison"} if item.comparison is None else None)
         with self._transaction(write=True) as db:
             self._require_schema(db)
             run = self._load_run(db, key.run_id)
@@ -193,7 +201,7 @@ class SQLiteAuditStore:
                         run_id, case_index, baseline, repetition_index, trace_id, observation_json
                     ) VALUES (?, ?, ?, ?, ?, ?)
                 """, (str(key.run_id), key.case_index, key.baseline, key.repetition_index,
-                      trace_id, item.model_dump_json()))
+                      trace_id, payload))
             except sqlite3.IntegrityError:
                 raise AuditStoreError("Trial slot or trace ID already recorded") from None
 
@@ -214,7 +222,7 @@ class SQLiteAuditStore:
                 item = _parse(TrialObservation, payload)
                 _check_observation(run, item)
                 key = item.key
-                expected_trace = str(item.audit.trace_id) if item.audit is not None else None
+                expected_trace = str(item.trace_id) if item.trace_id is not None else None
                 if (key.case_index, key.baseline, key.repetition_index, expected_trace) != (
                     case_index, baseline, repetition_index, trace_id
                 ):

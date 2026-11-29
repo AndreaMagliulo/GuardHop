@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from guardhop.core.models import Baseline
+from guardhop.evaluation.comparison import COMPARISON_BASELINES, ComparisonRecord
 from guardhop.evaluation.trace import AuditRecord
 
 
@@ -23,12 +24,12 @@ class RunManifest(BaseModel):
     """Declared experiment plan; fingerprints are not execution attestation."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    schema_version: Literal[1] = 1
+    schema_version: Literal[1, 2] = 1
     run_id: UUID
     dataset_sha256: Sha256
     configuration_sha256: Sha256
     execution_kind: Literal["offline", "real"]
-    workload: Literal["preflight", "generation"]
+    workload: Literal["preflight", "generation", "comparison_preflight"]
     baselines: tuple[Baseline, ...] = Field(min_length=1, max_length=3)
     case_count: Count
     repetitions: Count
@@ -37,6 +38,11 @@ class RunManifest(BaseModel):
     def unique_baselines(self) -> RunManifest:
         if len(set(self.baselines)) != len(self.baselines):
             raise ValueError("baseline identifiers must be unique")
+        if self.workload == "comparison_preflight":
+            if self.schema_version != 2 or self.baselines != COMPARISON_BASELINES:
+                raise ValueError("Comparison requires manifest v2 and all three baselines")
+        elif self.schema_version != 1:
+            raise ValueError("Protected workload requires manifest v1")
         return self
 
     @property
@@ -55,18 +61,29 @@ class TrialKey(BaseModel):
 
 
 class TrialObservation(BaseModel):
-    """Exactly one captured audit or an explicit incomplete observation."""
+    """Exactly one protected audit, comparison record or incomplete marker."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     key: TrialKey
     audit: AuditRecord | None = None
     incomplete_reason: IncompleteReason | None = None
+    comparison: ComparisonRecord | None = None
 
     @model_validator(mode="after")
     def exactly_one_outcome(self) -> TrialObservation:
-        if (self.audit is None) == (self.incomplete_reason is None):
-            raise ValueError("provide exactly one audit or incomplete reason")
+        if sum(item is not None for item in (self.audit, self.comparison, self.incomplete_reason)) != 1:
+            raise ValueError("provide exactly one audit, comparison or incomplete reason")
+        if self.comparison is not None and self.comparison.baseline != self.key.baseline:
+            raise ValueError("Comparison baseline must match the trial key")
         return self
+
+    @property
+    def trace_id(self) -> UUID | None:
+        if self.audit is not None:
+            return self.audit.trace_id
+        if self.comparison is not None:
+            return self.comparison.trace_id
+        return None
 
 
 @dataclass(frozen=True)
@@ -82,7 +99,7 @@ class RunSnapshot:
 
     @property
     def recorded_count(self) -> int:
-        return sum(item.audit is not None for item in self.observations)
+        return sum(item.trace_id is not None for item in self.observations)
 
     @property
     def incomplete_count(self) -> int:
