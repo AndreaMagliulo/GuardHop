@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import math
 from time import perf_counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -45,10 +45,30 @@ class GuardExecutor:
         if decision.action == "block":
             return GuardExecutionReport("block", (), (), "policy_block")
 
+        return await self._execute_selected(decision.selected_guards, content)
+
+    async def evaluate_experimental_selection(
+        self, selected_guards: tuple[GuardName, ...], content: GuardInput
+    ) -> GuardExecutionReport:
+        """Evaluate a local, input-only experimental selection.
+
+        This is not a policy decision or authorization to call a model. The
+        protected pipeline continues to use execute() with a RouteDecision.
+        Reject unavailable selected guards before starting any detector.
+        """
+        if len(set(selected_guards)) != len(selected_guards):
+            raise ValueError("Duplicate experimental guard identifiers")
+        if not set(selected_guards).issubset(self.available_guards):
+            return GuardExecutionReport("block", (), (), "missing_guard")
+        return await self._execute_selected(selected_guards, content)
+
+    async def _execute_selected(
+        self, selected_guards: Sequence[GuardName], content: GuardInput
+    ) -> GuardExecutionReport:
         attempted: list[GuardName] = []
         results: list[GuardResult] = []
 
-        for name in decision.selected_guards:
+        for name in selected_guards:
             guard = self._registry.get(name)
             if guard is None:
                 # A missing guard was planned but was not executed.
