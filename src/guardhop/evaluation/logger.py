@@ -21,6 +21,9 @@ from guardhop.evaluation.experiment import RunManifest, RunSnapshot, TrialObserv
 
 _APPLICATION_ID = 0x47484F50  # GHOP
 _SCHEMA_VERSION = 1
+# Explicit bounds for the closed historical dashboard reader.
+_MAX_HISTORICAL_DB_BYTES = 64 * 1024 * 1024
+_MAX_HISTORICAL_TRIALS = 10_000
 _Model = TypeVar("_Model", bound=BaseModel)
 
 
@@ -76,13 +79,24 @@ class SQLiteAuditStore:
     below local-results/. Use a fresh path or a recognized GuardHop database.
     The filesystem/database must be locally trusted; this is not tamper-proof
     logging or a sandbox against concurrent hostile filesystem changes.
+
+    ``read_only=True`` is exclusively for a quiescent historical database:
+    no writers or pending SQLite sidecars may coexist with that read. It
+    does not create directories or databases, and rejects all write methods.
     """
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, read_only: bool = False) -> None:
+        if type(read_only) is not bool:
+            raise AuditStoreError("Expected a boolean read-only setting")
+        self._read_only = read_only
         self._root = Path.cwd().resolve() / "local-results"
         candidate = Path(path)
         self._path = candidate if candidate.is_absolute() else self._root.parent / candidate
         self._check_path()
+        if self._read_only:
+            with self._transaction() as db:
+                self._require_schema(db)
+            return
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -141,6 +155,21 @@ class SQLiteAuditStore:
         except OSError:
             raise AuditStoreError("Cannot inspect audit database path") from None
 
+    def _check_historical_path(self) -> None:
+        """Require a bounded, existing database with no pending sidecars.
+
+        This check does not establish that another process cannot open it.
+        The operator must stop writers before loading historical evidence.
+        """
+        try:
+            if not self._path.is_file() or self._path.stat().st_size > _MAX_HISTORICAL_DB_BYTES:
+                raise AuditStoreError("Historical database missing or oversized")
+            if any(Path(str(self._path) + suffix).exists()
+                   for suffix in ("-journal", "-wal", "-shm")):
+                raise AuditStoreError("Historical database has pending sidecars")
+        except OSError:
+            raise AuditStoreError("Cannot inspect historical database") from None
+
     @staticmethod
     def _identity(db: sqlite3.Connection) -> tuple[int, int]:
         return (db.execute("PRAGMA application_id").fetchone()[0],
@@ -149,11 +178,23 @@ class SQLiteAuditStore:
     @contextmanager
     def _transaction(self, *, write: bool = False, create: bool = False) -> Iterator[sqlite3.Connection]:
         self._check_path()
-        # Do not silently recreate a database that disappears after initialization.
-        uri = self._path.as_uri() + ("?mode=rwc" if create else "?mode=rw")
+        if self._read_only:
+            if write or create:
+                raise AuditStoreError("Historical audit store is read-only")
+            self._check_historical_path()
+            # Closed historical evidence only. Immutable avoids creating WAL/SHM
+            # files, including on SQLite builds that permit read-only WAL access.
+            # Never use this mode to observe a concurrently written database.
+            uri = self._path.as_uri() + "?mode=ro&immutable=1"
+        else:
+            # Do not silently recreate a database that disappears after initialization.
+            uri = self._path.as_uri() + ("?mode=rwc" if create else "?mode=rw")
         try:
             with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as db, db:
                 db.execute("PRAGMA foreign_keys = ON")
+                if self._read_only:
+                    db.execute("PRAGMA query_only = ON")
+                    db.execute("PRAGMA trusted_schema = OFF")
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
         except sqlite3.Error:
@@ -214,6 +255,8 @@ class SQLiteAuditStore:
         with self._transaction() as db:
             self._require_schema(db)
             run = self._load_run(db, run_id)
+            if self._read_only and run.expected_count > _MAX_HISTORICAL_TRIALS:
+                raise AuditStoreError("Historical experiment exceeds trial limit")
             rows = db.execute("""
                 SELECT case_index, baseline, repetition_index, trace_id, observation_json
                 FROM observations WHERE run_id = ?
@@ -221,6 +264,8 @@ class SQLiteAuditStore:
             """, (str(run_id),))
             observations = []
             for case_index, baseline, repetition_index, trace_id, payload in rows:
+                if self._read_only and len(observations) >= run.expected_count:
+                    raise AuditStoreError("Historical experiment has excess observations")
                 item = _parse(TrialObservation, payload)
                 _check_observation(run, item)
                 key = item.key
