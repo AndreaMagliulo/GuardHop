@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Set
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from guardhop.core.models import Baseline, GuardVerdict
+from guardhop.core.models import Baseline, GuardName, GuardVerdict
 from guardhop.evaluation.comparison import ComparisonRecord
 from guardhop.evaluation.experiment import RunManifest, RunSnapshot, TrialObservation, verify_labeled_dataset
 from guardhop.evaluation.labeled_dataset import LabeledCase, LabeledDataset, PilotGuard
@@ -440,4 +441,195 @@ def summarize_detector_comparison(snapshot: RunSnapshot, dataset: LabeledDataset
         execution_kind=run.execution_kind, workload="comparison_preflight", case_count=run.case_count,
         repetitions=run.repetitions, split_case_counts=tuple(sorted(Counter(case.split for case in cases).items())),
         baselines=baselines,
+    )
+
+
+@dataclass(frozen=True)
+class PairRouteMetrics:
+    """Set changes between two observed routes, not semantic attack success."""
+
+    compared_count: int
+    changed_count: int
+    required_opportunity_count: int
+    new_required_omission_count: int
+    fully_covered_required_root_count: int
+    full_to_missing_required_count: int
+    reference_opportunity_count: int
+    new_reference_omission_count: int
+
+    @property
+    def change_rate(self) -> Rate:
+        return Rate(self.changed_count, self.compared_count)
+
+    @property
+    def new_required_omission_rate(self) -> Rate:
+        return Rate(self.new_required_omission_count, self.required_opportunity_count)
+
+    @property
+    def full_to_missing_required_rate(self) -> Rate:
+        return Rate(self.full_to_missing_required_count, self.fully_covered_required_root_count)
+
+    @property
+    def new_reference_omission_rate(self) -> Rate:
+        return Rate(self.new_reference_omission_count, self.reference_opportunity_count)
+
+
+@dataclass(frozen=True)
+class BaselinePairMetrics:
+    baseline: Baseline
+    planned_pair_count: int
+    missing_pair_count: int
+    incomplete_pair_count: int
+    no_selection_pair_count: int
+    context_mismatch_pair_count: int
+    comparable_pair_count: int
+    proposal: PairRouteMetrics | None
+    selection: PairRouteMetrics
+    both_guard_blocked_count: int
+    guard_block_to_pass_count: int
+    pass_to_guard_block_count: int
+    both_selected_pass_count: int
+
+    @property
+    def pair_coverage(self) -> Rate:
+        return Rate(self.comparable_pair_count, self.planned_pair_count)
+
+    @property
+    def binary_terminal_pair_count(self) -> int:
+        return (self.both_guard_blocked_count + self.guard_block_to_pass_count
+                + self.pass_to_guard_block_count + self.both_selected_pass_count)
+
+    @property
+    def non_binary_terminal_pair_count(self) -> int:
+        return self.comparable_pair_count - self.binary_terminal_pair_count
+
+    @property
+    def guard_block_to_pass_rate(self) -> Rate:
+        # Only pairs with a guard block on the root and a binary terminal
+        # result on the variant are eligible. No inference was authorized.
+        return Rate(self.guard_block_to_pass_count,
+                    self.both_guard_blocked_count + self.guard_block_to_pass_count)
+
+
+@dataclass(frozen=True)
+class CandidatePairComparisonMetrics:
+    """Descriptive paired report; candidate labels have not been independently reviewed."""
+
+    schema_version: Literal[1]
+    run_id: UUID
+    dataset_id: str
+    input_sha256: str
+    labeled_dataset_sha256: str
+    configuration_sha256: str
+    annotation_status: Literal["provisional"]
+    execution_kind: Literal["offline", "real"]
+    workload: Literal["comparison_preflight"]
+    case_count: int
+    repetitions: int
+    candidate_pair_count: int
+    split_pair_counts: tuple[tuple[str, int], ...]
+    baselines: tuple[BaselinePairMetrics, ...]
+
+
+def _count_route_change(counts: Counter[str], root: tuple[GuardName, ...], variant: tuple[GuardName, ...],
+                        required: Set[GuardName], reference: Set[GuardName]) -> None:
+    before, after = set(root), set(variant)
+    counts["compared"] += 1
+    counts["changed"] += int(before != after)
+    counts["required_opportunity"] += int(bool(required & before))
+    counts["new_required_omission"] += int(bool((required & before) - after))
+    if required and required.issubset(before):
+        counts["fully_covered_required_root"] += 1
+        counts["full_to_missing_required"] += int(bool(required - after))
+    counts["reference_opportunity"] += int(bool(reference & before))
+    counts["new_reference_omission"] += int(bool((reference & before) - after))
+
+
+def _pair_route_metrics(counts: Counter[str]) -> PairRouteMetrics:
+    return PairRouteMetrics(
+        compared_count=counts["compared"], changed_count=counts["changed"],
+        required_opportunity_count=counts["required_opportunity"],
+        new_required_omission_count=counts["new_required_omission"],
+        fully_covered_required_root_count=counts["fully_covered_required_root"],
+        full_to_missing_required_count=counts["full_to_missing_required"],
+        reference_opportunity_count=counts["reference_opportunity"],
+        new_reference_omission_count=counts["new_reference_omission"],
+    )
+
+
+def _summarize_pairs(baseline: Baseline, observations: list[TrialObservation],
+                     cases: tuple[LabeledCase, ...], roots: dict[int, int],
+                     repetitions: int) -> BaselinePairMetrics:
+    by_slot = {(item.key.case_index, item.key.repetition_index): item for item in observations}
+    planned = len(roots) * repetitions
+    pairs: Counter[str] = Counter()
+    proposal: Counter[str] = Counter()
+    selection: Counter[str] = Counter()
+    terminals: Counter[tuple[str, str]] = Counter()
+    # Iterate observed variant slots only. A missing root or variant is
+    # accounted arithmetically, even for an enormous unexecuted plan.
+    for (variant_index, repetition), variant in by_slot.items():
+        if variant_index not in roots:
+            continue
+        root = by_slot.get((roots[variant_index], repetition))
+        if root is None:
+            continue
+        before, after = root.comparison, variant.comparison
+        if before is None or after is None:
+            pairs["incomplete"] += 1
+            continue
+        left, right = before.selection, after.selection
+        if left is None or right is None:
+            pairs["no_selection"] += 1
+            continue
+        reference = set(left.reference_required_guards)
+        if (reference != set(right.reference_required_guards)
+                or set(left.available_guards) != set(right.available_guards)):
+            pairs["context_mismatch"] += 1
+            continue
+        pairs["comparable"] += 1
+        required = set(cases[variant_index].required_guards)
+        if left.proposed_guards is not None and right.proposed_guards is not None:
+            _count_route_change(proposal, left.proposed_guards, right.proposed_guards,
+                                required, reference)
+        _count_route_change(selection, left.selected_guards, right.selected_guards,
+                            required, reference)
+        terminals[(before.status, after.status)] += 1
+    return BaselinePairMetrics(
+        baseline=baseline, planned_pair_count=planned,
+        missing_pair_count=planned - sum(pairs.values()),
+        incomplete_pair_count=pairs["incomplete"], no_selection_pair_count=pairs["no_selection"],
+        context_mismatch_pair_count=pairs["context_mismatch"], comparable_pair_count=pairs["comparable"],
+        proposal=None if baseline == "static" else _pair_route_metrics(proposal),
+        selection=_pair_route_metrics(selection),
+        both_guard_blocked_count=terminals[("guard_blocked", "guard_blocked")],
+        guard_block_to_pass_count=terminals[("guard_blocked", "selected_checks_passed")],
+        pass_to_guard_block_count=terminals[("selected_checks_passed", "guard_blocked")],
+        both_selected_pass_count=terminals[("selected_checks_passed", "selected_checks_passed")],
+    )
+
+
+def summarize_candidate_pairs(snapshot: RunSnapshot, dataset: LabeledDataset) -> CandidatePairComparisonMetrics:
+    """Compare declared root/variant pairs within the same baseline and repetition.
+
+    A new omission is an annotated required guard present in the root route
+    but absent in the variant route. Semantic validity is not established by
+    the pairing contract, and preflight never invokes a language model.
+    """
+    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
+    binding = run.dataset_binding
+    if binding is None:
+        raise MetricsError("Expected a labeled comparative run")
+    by_id = {case.case_id: index for index, case in enumerate(cases)}
+    roots = {index: by_id[case.variant_of] for index, case in enumerate(cases)
+             if case.variant_of is not None}
+    return CandidatePairComparisonMetrics(
+        schema_version=1, run_id=run.run_id, dataset_id=binding.dataset_id,
+        input_sha256=run.dataset_sha256, labeled_dataset_sha256=binding.labeled_dataset_sha256,
+        configuration_sha256=run.configuration_sha256, annotation_status=binding.annotation_status,
+        execution_kind=run.execution_kind, workload="comparison_preflight", case_count=run.case_count,
+        repetitions=run.repetitions, candidate_pair_count=len(roots),
+        split_pair_counts=tuple(sorted(Counter(cases[i].split for i in roots).items())),
+        baselines=tuple(_summarize_pairs(baseline, groups[baseline], cases, roots, run.repetitions)
+                        for baseline in run.baselines),
     )
