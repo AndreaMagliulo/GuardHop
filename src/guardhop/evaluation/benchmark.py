@@ -20,8 +20,10 @@ from guardhop.evaluation.capture import capture_guarded_request
 from guardhop.evaluation.comparison import COMPARISON_BASELINES, capture_baseline_preflight
 from guardhop.evaluation.experiment import (
     RunManifest, RunSnapshot, Sha256, TrialKey, TrialObservation,
+    make_dataset_binding, validated_labeled_dataset,
 )
 from guardhop.evaluation.logger import AuditStoreError, SQLiteAuditStore
+from guardhop.evaluation.labeled_dataset import DatasetError, LabeledDataset
 from guardhop.guards.executor import GuardExecutor
 from guardhop.llm.client import LLMClient
 from guardhop.output_check.checker import OutputChecker
@@ -167,6 +169,41 @@ async def run_comparative_experiment(
         run_id, cases, repetitions, execution_kind, runtime_configuration_sha256,
         executor, "comparison_preflight",
     )
+    return await _run_comparative_plan(store, manifest, frozen_cases, router, executor)
+
+
+async def run_labeled_comparative_experiment(
+    store: SQLiteAuditStore, *, run_id: UUID, dataset: LabeledDataset,
+    repetitions: int, execution_kind: Literal["offline", "real"],
+    runtime_configuration_sha256: str, router: SecurityRouter, executor: GuardExecutor,
+) -> RunSnapshot:
+    """Bind independent labels before any experimental execution.
+
+    Derive both digests and case order from one validated dataset snapshot.
+    Only plain requests reach the existing input-only comparison loop. No
+    annotations, prompts or documents are stored as manifest fields.
+    """
+    try:
+        snapshot = validated_labeled_dataset(dataset)
+    except DatasetError:
+        raise ExperimentRunError("Invalid labeled dataset") from None
+    manifest, frozen_cases = _prepare_plan(
+        run_id, snapshot.requests(), repetitions, execution_kind, runtime_configuration_sha256,
+        executor, "comparison_preflight",
+    )
+    if manifest.dataset_sha256 != snapshot.input_sha256:
+        raise ExperimentRunError("Inconsistent ordered dataset inputs")
+    manifest = RunManifest.model_validate({
+        **manifest.model_dump(), "schema_version": 3,
+        "dataset_binding": make_dataset_binding(snapshot),
+    })
+    return await _run_comparative_plan(store, manifest, frozen_cases, router, executor)
+
+
+async def _run_comparative_plan(
+    store: SQLiteAuditStore, manifest: RunManifest, frozen_cases: tuple[ChatRequest, ...],
+    router: SecurityRouter, executor: GuardExecutor,
+) -> RunSnapshot:
     store.create_run(manifest)
     for case_index, case in enumerate(frozen_cases):
         for repetition_index in range(manifest.repetitions):

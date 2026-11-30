@@ -176,11 +176,13 @@ class SQLiteAuditStore:
     def create_run(self, manifest: RunManifest) -> None:
         """Insert a declared run once. Never replace its configuration."""
         run = _validated(RunManifest, manifest)
+        # Keep legacy manifests in their original serialized shape.
+        payload = run.model_dump_json(exclude={"dataset_binding"} if run.dataset_binding is None else None)
         with self._transaction(write=True) as db:
             self._require_schema(db)
             try:
                 db.execute("INSERT INTO runs (run_id, manifest_json) VALUES (?, ?)",
-                           (str(run.run_id), run.model_dump_json()))
+                           (str(run.run_id), payload))
             except sqlite3.IntegrityError:
                 raise AuditStoreError("Experiment run already registered") from None
 
