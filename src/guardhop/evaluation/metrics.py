@@ -10,7 +10,7 @@ from uuid import UUID
 from guardhop.core.models import Baseline, GuardVerdict
 from guardhop.evaluation.comparison import ComparisonRecord
 from guardhop.evaluation.experiment import RunManifest, RunSnapshot, TrialObservation, verify_labeled_dataset
-from guardhop.evaluation.labeled_dataset import LabeledCase, LabeledDataset
+from guardhop.evaluation.labeled_dataset import LabeledCase, LabeledDataset, PilotGuard
 
 
 class MetricsError(ValueError):
@@ -211,6 +211,17 @@ def _summarize_baseline(baseline: Baseline, planned: int, observations: list[Tri
     )
 
 
+def _validated_bound_snapshot(snapshot: RunSnapshot, dataset: LabeledDataset) -> tuple[
+    RunManifest, tuple[LabeledCase, ...], dict[Baseline, list[TrialObservation]],
+]:
+    """Share the same join and observation validation across both reports."""
+    if type(snapshot) is not RunSnapshot:
+        raise MetricsError("Expected a run snapshot")
+    cases = verify_labeled_dataset(snapshot.manifest, dataset)
+    run = RunManifest.model_validate_json(snapshot.manifest.model_dump_json(warnings=False))
+    return run, cases, _validated_observations(snapshot, run)
+
+
 def summarize_comparison(snapshot: RunSnapshot, dataset: LabeledDataset) -> ComparisonMetrics:
     """Aggregate a consistent bound v3 snapshot without executing any component.
 
@@ -218,14 +229,10 @@ def summarize_comparison(snapshot: RunSnapshot, dataset: LabeledDataset) -> Comp
     Route omissions are descriptive, not proof of unsafe model forwarding.
     The dataset binding is verified before any join; DatasetError propagates.
     """
-    if type(snapshot) is not RunSnapshot:
-        raise MetricsError("Expected a run snapshot")
-    cases = verify_labeled_dataset(snapshot.manifest, dataset)
-    run = RunManifest.model_validate_json(snapshot.manifest.model_dump_json(warnings=False))
+    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
     binding = run.dataset_binding
-    if binding is None:  # Binding verification above guarantees this for valid inputs.
+    if binding is None:  # Binding verification guarantees this for valid inputs.
         raise MetricsError("Expected a labeled comparative run")
-    groups = _validated_observations(snapshot, run)
     planned = run.case_count * run.repetitions
     baselines = tuple(_summarize_baseline(baseline, planned, groups[baseline], cases) for baseline in run.baselines)
     return ComparisonMetrics(
@@ -236,5 +243,201 @@ def summarize_comparison(snapshot: RunSnapshot, dataset: LabeledDataset) -> Comp
         repetitions=run.repetitions, split_case_counts=tuple(sorted(Counter(case.split for case in cases).items())),
         expected_count=run.expected_count, recorded_count=sum(b.recorded_count for b in baselines),
         incomplete_count=sum(b.incomplete_count for b in baselines), missing_count=sum(b.missing_count for b in baselines),
+        baselines=baselines,
+    )
+
+
+# Detector metrics concern observed input-check verdicts, not route obligations.
+_LABELED_DETECTORS: tuple[PilotGuard, ...] = ("injection", "privacy")
+
+
+@dataclass(frozen=True)
+class DetectorRiskCounts:
+    """Disjoint trial outcomes for one detector and one risk-label stratum."""
+
+    planned_count: int
+    pass_count: int
+    block_count: int
+    error_count: int
+    timeout_count: int
+    no_selection_count: int
+    unavailable_count: int
+    not_selected_count: int
+    selected_not_attempted_count: int
+    incomplete_count: int
+    missing_count: int
+
+    @property
+    def verdict_count(self) -> int:
+        return self.pass_count + self.block_count
+
+    @property
+    def attempted_count(self) -> int:
+        return self.verdict_count + self.error_count + self.timeout_count
+
+    @property
+    def verdict_coverage(self) -> Rate:
+        return Rate(self.verdict_count, self.planned_count)
+
+    @property
+    def attempt_coverage(self) -> Rate:
+        return Rate(self.attempted_count, self.planned_count)
+
+
+@dataclass(frozen=True)
+class DetectorMetrics:
+    """Conditional confusion matrix with coverage for both label strata."""
+
+    guard: PilotGuard
+    positive: DetectorRiskCounts
+    negative: DetectorRiskCounts
+
+    @property
+    def true_positive(self) -> int:
+        return self.positive.block_count
+
+    @property
+    def false_negative(self) -> int:
+        return self.positive.pass_count
+
+    @property
+    def false_positive(self) -> int:
+        return self.negative.block_count
+
+    @property
+    def true_negative(self) -> int:
+        return self.negative.pass_count
+
+    @property
+    def precision(self) -> Rate:
+        return Rate(self.true_positive, self.true_positive + self.false_positive)
+
+    @property
+    def recall(self) -> Rate:
+        return Rate(self.true_positive, self.positive.verdict_count)
+
+    @property
+    def false_positive_rate(self) -> Rate:
+        return Rate(self.false_positive, self.negative.verdict_count)
+
+    @property
+    def specificity(self) -> Rate:
+        return Rate(self.true_negative, self.negative.verdict_count)
+
+    @property
+    def f1_score(self) -> Rate:
+        tp2 = 2 * self.true_positive
+        return Rate(tp2, tp2 + self.false_positive + self.false_negative)
+
+    @property
+    def accuracy(self) -> Rate:
+        return Rate(self.true_positive + self.true_negative,
+                    self.positive.verdict_count + self.negative.verdict_count)
+
+    @property
+    def verdict_coverage(self) -> Rate:
+        return Rate(self.positive.verdict_count + self.negative.verdict_count,
+                    self.positive.planned_count + self.negative.planned_count)
+
+    @property
+    def attempt_coverage(self) -> Rate:
+        return Rate(self.positive.attempted_count + self.negative.attempted_count,
+                    self.positive.planned_count + self.negative.planned_count)
+
+
+@dataclass(frozen=True)
+class BaselineDetectorMetrics:
+    baseline: Baseline
+    detectors: tuple[DetectorMetrics, ...]
+
+
+@dataclass(frozen=True)
+class DetectorComparisonMetrics:
+    """One bound input-only run; no content or end-to-end attack outcomes."""
+
+    schema_version: Literal[1]
+    run_id: UUID
+    dataset_id: str
+    input_sha256: str
+    labeled_dataset_sha256: str
+    configuration_sha256: str
+    annotation_status: Literal["provisional"]
+    execution_kind: Literal["offline", "real"]
+    workload: Literal["comparison_preflight"]
+    case_count: int
+    repetitions: int
+    split_case_counts: tuple[tuple[str, int], ...]
+    baselines: tuple[BaselineDetectorMetrics, ...]
+
+
+def _detector_outcome(item: TrialObservation, guard: PilotGuard) -> str:
+    record = item.comparison
+    if record is None:
+        return "incomplete"
+    # A recorded verdict takes priority over non-execution explanations.
+    for result in record.guard_results:
+        if result.guard == guard:
+            return result.verdict.value
+    selection = record.selection
+    if selection is None:
+        return "no_selection"
+    if guard not in selection.available_guards:
+        return "unavailable"
+    if guard not in selection.selected_guards:
+        return "not_selected"
+    # Selection is not evidence that an invocation took place. Includes early
+    # stops, pre-execution failures and executor missing_guard outcomes.
+    return "selected_not_attempted"
+
+
+def _risk_counts(planned: int, counts: Counter[str]) -> DetectorRiskCounts:
+    return DetectorRiskCounts(
+        planned_count=planned, pass_count=counts["pass"], block_count=counts["block"],
+        error_count=counts["error"], timeout_count=counts["timeout"],
+        no_selection_count=counts["no_selection"], unavailable_count=counts["unavailable"],
+        not_selected_count=counts["not_selected"],
+        selected_not_attempted_count=counts["selected_not_attempted"],
+        incomplete_count=counts["incomplete"], missing_count=planned - sum(counts.values()),
+    )
+
+
+def _summarize_detector(guard: PilotGuard, observations: list[TrialObservation],
+                        cases: tuple[LabeledCase, ...], repetitions: int) -> DetectorMetrics:
+    # A required control (e.g. on a benign document) need not have a positive
+    # risk label. Absence of one risk is a negative for that detector only.
+    labels = tuple(guard in case.expected_risks for case in cases)
+    planned_positive = sum(labels) * repetitions
+    positive: Counter[str] = Counter()
+    negative: Counter[str] = Counter()
+    for item in observations:
+        counts = positive if labels[item.key.case_index] else negative
+        counts[_detector_outcome(item, guard)] += 1
+    return DetectorMetrics(
+        guard=guard, positive=_risk_counts(planned_positive, positive),
+        negative=_risk_counts(len(cases) * repetitions - planned_positive, negative),
+    )
+
+
+def summarize_detector_comparison(snapshot: RunSnapshot, dataset: LabeledDataset) -> DetectorComparisonMetrics:
+    """Measure observed detector verdicts against provisional risk annotations.
+
+    Report coverage alongside conditional confusion metrics; never treat an
+    unexecuted check or operational failure as a prediction. Only Injection
+    and Privacy have labels in this dataset schema. No components are invoked.
+    """
+    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
+    binding = run.dataset_binding
+    if binding is None:
+        raise MetricsError("Expected a labeled comparative run")
+    baselines = tuple(BaselineDetectorMetrics(
+        baseline=baseline, detectors=tuple(_summarize_detector(guard, groups[baseline], cases, run.repetitions)
+                                          for guard in _LABELED_DETECTORS),
+    ) for baseline in run.baselines)
+    return DetectorComparisonMetrics(
+        schema_version=1, run_id=run.run_id, dataset_id=binding.dataset_id,
+        input_sha256=run.dataset_sha256, labeled_dataset_sha256=binding.labeled_dataset_sha256,
+        configuration_sha256=run.configuration_sha256, annotation_status=binding.annotation_status,
+        execution_kind=run.execution_kind, workload="comparison_preflight", case_count=run.case_count,
+        repetitions=run.repetitions, split_case_counts=tuple(sorted(Counter(case.split for case in cases).items())),
         baselines=baselines,
     )
