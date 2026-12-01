@@ -212,10 +212,10 @@ def _summarize_baseline(baseline: Baseline, planned: int, observations: list[Tri
     )
 
 
-def _validated_bound_snapshot(snapshot: RunSnapshot, dataset: LabeledDataset) -> tuple[
+def validate_bound_comparison_snapshot(snapshot: RunSnapshot, dataset: LabeledDataset) -> tuple[
     RunManifest, tuple[LabeledCase, ...], dict[Baseline, list[TrialObservation]],
 ]:
-    """Share the same join and observation validation across both reports."""
+    """Validate the common bound snapshot for metrics and historical projections."""
     if type(snapshot) is not RunSnapshot:
         raise MetricsError("Expected a run snapshot")
     cases = verify_labeled_dataset(snapshot.manifest, dataset)
@@ -230,7 +230,7 @@ def summarize_comparison(snapshot: RunSnapshot, dataset: LabeledDataset) -> Comp
     Route omissions are descriptive, not proof of unsafe model forwarding.
     The dataset binding is verified before any join; DatasetError propagates.
     """
-    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
+    run, cases, groups = validate_bound_comparison_snapshot(snapshot, dataset)
     binding = run.dataset_binding
     if binding is None:  # Binding verification guarantees this for valid inputs.
         raise MetricsError("Expected a labeled comparative run")
@@ -371,7 +371,8 @@ class DetectorComparisonMetrics:
     baselines: tuple[BaselineDetectorMetrics, ...]
 
 
-def _detector_outcome(item: TrialObservation, guard: PilotGuard) -> str:
+def comparison_guard_state(item: TrialObservation, guard: GuardName) -> str:
+    """Classify a validated recorded or incomplete trial without inventing a verdict."""
     record = item.comparison
     if record is None:
         return "incomplete"
@@ -412,7 +413,7 @@ def _summarize_detector(guard: PilotGuard, observations: list[TrialObservation],
     negative: Counter[str] = Counter()
     for item in observations:
         counts = positive if labels[item.key.case_index] else negative
-        counts[_detector_outcome(item, guard)] += 1
+        counts[comparison_guard_state(item, guard)] += 1
     return DetectorMetrics(
         guard=guard, positive=_risk_counts(planned_positive, positive),
         negative=_risk_counts(len(cases) * repetitions - planned_positive, negative),
@@ -426,7 +427,7 @@ def summarize_detector_comparison(snapshot: RunSnapshot, dataset: LabeledDataset
     unexecuted check or operational failure as a prediction. Only Injection
     and Privacy have labels in this dataset schema. No components are invoked.
     """
-    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
+    run, cases, groups = validate_bound_comparison_snapshot(snapshot, dataset)
     binding = run.dataset_binding
     if binding is None:
         raise MetricsError("Expected a labeled comparative run")
@@ -616,7 +617,7 @@ def summarize_candidate_pairs(snapshot: RunSnapshot, dataset: LabeledDataset) ->
     but absent in the variant route. Semantic validity is not established by
     the pairing contract, and preflight never invokes a language model.
     """
-    run, cases, groups = _validated_bound_snapshot(snapshot, dataset)
+    run, cases, groups = validate_bound_comparison_snapshot(snapshot, dataset)
     binding = run.dataset_binding
     if binding is None:
         raise MetricsError("Expected a labeled comparative run")

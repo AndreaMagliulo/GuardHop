@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardhop.evaluation.dashboard import build_dashboard_read_model
+from guardhop.evaluation.inspector import PipelineInspector, build_pipeline_inspector
 from guardhop.evaluation.labeled_dataset import load_labeled_dataset
 from guardhop.evaluation.logger import SQLiteAuditStore
 
@@ -27,7 +29,7 @@ _RUN_ENV = "GUARDHOP_DASHBOARD_RUN_ID"
 _PILOT = Path("data/phase6/routing_pilot_v1.json")
 
 
-def _load_payload(database: str, run_id: str) -> bytes:
+def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector]:
     """Read and validate one bound snapshot, then keep only its projection."""
     identity = UUID(run_id)
     if str(identity) != run_id or not database:
@@ -35,7 +37,8 @@ def _load_payload(database: str, run_id: str) -> bytes:
     dataset = load_labeled_dataset(_PILOT)
     snapshot = SQLiteAuditStore(database, read_only=True).snapshot(identity)
     projection = build_dashboard_read_model(snapshot, dataset)
-    return json.dumps(projection.to_payload(), allow_nan=False, separators=(",", ":")).encode("utf-8")
+    overview = json.dumps(projection.to_payload(), allow_nan=False, separators=(",", ":")).encode("utf-8")
+    return overview, build_pipeline_inspector(snapshot, dataset)
 
 
 def create_dashboard_app() -> FastAPI:
@@ -48,14 +51,14 @@ def create_dashboard_app() -> FastAPI:
     returned. Local host filtering is not user authentication.
     """
     database, run_id = os.environ.get(_DB_ENV), os.environ.get(_RUN_ENV)
-    payload = None
+    payloads = None
     if database is None and run_id is None:
         status, detail = 404, "dashboard_disabled"
     else:
         status, detail = 503, "dashboard_source_unavailable"
         if database is not None and run_id is not None:
             try:
-                payload = _load_payload(database, run_id)
+                payloads = _load_payloads(database, run_id)
             except Exception:
                 # This explicit transport boundary never serializes exceptions
                 # or validation input (which may contain private local data).
@@ -73,12 +76,40 @@ def create_dashboard_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
-    @app.get("/api/v1/dashboard/overview", response_class=Response)
-    async def overview(request: Request) -> Response:
+    def source_error(request: Request) -> Response | None:
         if request.scope.get("query_string"):
             return JSONResponse({"detail": "dashboard_query_not_supported"}, status_code=400)
-        if payload is None:
+        if payloads is None:
             return JSONResponse({"detail": detail}, status_code=status)
+        return None
+
+    @app.get("/api/v1/dashboard/overview", response_class=Response)
+    async def overview(request: Request) -> Response:
+        error = source_error(request)
+        if error is not None:
+            return error
+        return Response(payloads[0], media_type="application/json")
+
+    @app.get("/api/v1/dashboard/cases", response_class=Response)
+    async def cases(request: Request) -> Response:
+        error = source_error(request)
+        if error is not None:
+            return error
+        return Response(payloads[1].catalog_payload, media_type="application/json")
+
+    @app.get("/api/v1/dashboard/cases/{case_index}/repetitions/{repetition_index}", response_class=Response)
+    async def comparison(request: Request, case_index: str, repetition_index: str) -> Response:
+        error = source_error(request)
+        if error is not None:
+            return error
+        # Canonical ASCII indices only, bounded before conversion. Do not let
+        # request validation echo a caller's arbitrary text in error JSON.
+        if not all(re.fullmatch(r"0|[1-9][0-9]{0,4}", value)
+                   for value in (case_index, repetition_index)):
+            return JSONResponse({"detail": "dashboard_index_invalid"}, status_code=400)
+        payload = payloads[1].comparison_payload(int(case_index), int(repetition_index))
+        if payload is None:
+            return JSONResponse({"detail": "dashboard_slot_not_found"}, status_code=404)
         return Response(payload, media_type="application/json")
 
     return app
