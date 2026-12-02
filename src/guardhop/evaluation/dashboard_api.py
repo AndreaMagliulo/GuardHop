@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from importlib.resources import files
 from pathlib import Path
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardhop.evaluation.dashboard import build_dashboard_read_model
+from guardhop.evaluation.console_view import render_console
 from guardhop.evaluation.inspector import PipelineInspector, build_pipeline_inspector
 from guardhop.evaluation.labeled_dataset import load_labeled_dataset
 from guardhop.evaluation.logger import SQLiteAuditStore
@@ -111,5 +113,68 @@ def create_dashboard_app() -> FastAPI:
         if payload is None:
             return JSONResponse({"detail": "dashboard_slot_not_found"}, status_code=404)
         return Response(payload, media_type="application/json")
+
+    # Only HTML views and one fixed stylesheet; no script or generic file mount.
+    def console_response(body: str | bytes, media_type: str = "text/html", code: int = 200) -> Response:
+        return Response(body, media_type=media_type, status_code=code, headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'none'; style-src 'self'; "
+                "connect-src 'none'; img-src 'self'; base-uri 'none'; "
+                "form-action 'self'; frame-ancestors 'none'"
+            ),
+            "Referrer-Policy": "no-referrer",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        })
+
+    def console_view(request: Request, view: str) -> Response:
+        # GET parameters affect only presentation. Do not echo arbitrary text,
+        # allow duplicate values, or accept any source/strategy selector.
+        allowed = {"overview": {"detector"}, "performance": set(),
+                   "inspector": {"case", "repetition"}}[view]
+        if len(request.scope.get("query_string", b"")) > 256:
+            return console_response(render_console(view, message="Invalid view selection"), code=400)
+        params = request.query_params
+        keys = set(params.keys())
+        tracking = params.getlist("utm_source")
+        if (keys - allowed - {"utm_source"} or
+                any(len(params.getlist(key)) != 1 for key in keys) or
+                (tracking and tracking != ["chatgpt.com"])):
+            return console_response(render_console(view, message="Invalid view selection"), code=400)
+        detector = params.get("detector", "injection")
+        indices = (params.get("case", "0"), params.get("repetition", "0"))
+        if detector not in ("injection", "privacy") or not all(
+                re.fullmatch(r"0|[1-9][0-9]{0,4}", i) for i in indices):
+            return console_response(render_console(view, message="Invalid view selection"), code=400)
+        if payloads is None:
+            message = "No historical run configured" if status == 404 else "Historical evidence unavailable"
+            return console_response(render_console(view, message=message))
+        try:
+            data = json.loads(payloads[0])
+            if view == "inspector":
+                comparison = payloads[1].comparison_payload(*(int(i) for i in indices))
+                if comparison is None:
+                    return console_response(render_console(view, message="Observation outside the experiment"), code=404)
+                return console_response(render_console(view, data, catalog=json.loads(payloads[1].catalog_payload),
+                                                       comparison=json.loads(comparison)))
+            return console_response(render_console(view, data, detector=detector))
+        except Exception:
+            # Presentation failure must not display partially rendered or raw data.
+            return console_response(render_console(view, message="Historical evidence unavailable"), code=503)
+
+    @app.get("/", response_class=Response)
+    async def console(request: Request) -> Response:
+        return console_view(request, "overview")
+
+    @app.get("/performance", response_class=Response)
+    async def console_performance(request: Request) -> Response:
+        return console_view(request, "performance")
+
+    @app.get("/inspector", response_class=Response)
+    async def console_inspector(request: Request) -> Response:
+        return console_view(request, "inspector")
+
+    @app.get("/console/styles.css", response_class=Response)
+    async def console_styles() -> Response:
+        return console_response(files("guardhop.evaluation").joinpath("console", "styles.css").read_bytes(), "text/css")
 
     return app

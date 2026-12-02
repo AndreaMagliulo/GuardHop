@@ -36,6 +36,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "guardhop.safety_floor" = ["security_policies.yaml"]
+"guardhop.evaluation" = ["console/index.html", "console/styles.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
