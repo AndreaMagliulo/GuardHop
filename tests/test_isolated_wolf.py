@@ -104,3 +104,101 @@ def test_process_timeout_is_explicit_timeout_verdict_and_worker_is_killed():
         assert verdict.verdict == GuardVerdict.TIMEOUT
         assert verdict.reason == "wolf_detector_deadline_exceeded"
         assert not scorer.is_open
+
+
+def test_worker_pid_is_read_only_and_available_only_while_open():
+    with _scorer() as scorer:
+        assert isinstance(scorer.worker_pid, int)
+        assert scorer.worker_pid > 0
+        with pytest.raises(AttributeError):
+            scorer.worker_pid = 1
+    assert scorer.worker_pid is None
+
+def test_real_worker_loss_is_not_attributed_to_another_process():
+    pytest.importorskip("psutil")
+    import os
+    from guardhop.evaluation.resource_monitor import ResourceWindow, capture_process_identity
+
+    with _scorer(inference_seconds=0.10) as scorer:
+        worker = capture_process_identity(scorer.worker_pid)
+        parent = capture_process_identity(os.getpid())
+        with ResourceWindow("trials", {"parent": parent, "wolf": worker}) as window:
+            with pytest.raises(TimeoutError):
+                scorer("slow")
+        assert scorer.worker_pid is None
+    report = window.report
+    assert not report.complete
+    assert report.aggregate_cpu_seconds is None
+    assert report.processes["wolf"].cpu_seconds is None
+    assert report.processes["wolf"].sampled_peak_rss_bytes > 0
+    errors = report.processes["wolf"].errors
+    assert errors.get("process_missing", 0) + errors.get("identity_changed", 0) >= 1
+
+
+def test_real_worker_success_keeps_both_roles_observable():
+    pytest.importorskip("psutil")
+    import os
+    from guardhop.evaluation.resource_monitor import ResourceWindow, capture_process_identity
+
+    with _scorer() as scorer:
+        with ResourceWindow("warmup", {
+            "parent": capture_process_identity(os.getpid()),
+            "wolf": capture_process_identity(scorer.worker_pid),
+        }) as window:
+            assert scorer("normal") == 0.02
+        assert scorer.is_open
+    report = window.report
+    assert report.complete and report.aggregate_cpu_seconds >= 0
+    assert report.aggregate_sampled_peak_rss_bytes > 0
+
+
+def test_resource_window_preserves_comparative_runner_outcomes(tmp_path, monkeypatch):
+    """Use the real comparison, persistence and worker seams, with fake scoring."""
+    pytest.importorskip("psutil")
+    import os
+    from uuid import uuid4
+    from guardhop.core.models import ChatRequest
+    from guardhop.evaluation.benchmark import run_comparative_experiment
+    from guardhop.evaluation.logger import SQLiteAuditStore
+    from guardhop.evaluation.resource_monitor import ResourceWindow, capture_process_identity
+    from guardhop.guards.prototype import build_phase4b_executor
+    from guardhop.router.security_router import HeuristicSecurityRouter
+
+    monkeypatch.chdir(tmp_path)
+    store = SQLiteAuditStore("local-results/measurements/resource-fixture.sqlite3")
+    cases = (ChatRequest(prompt="Synthetic note A"),
+             ChatRequest(prompt="Summarize this note", external_document="Synthetic note B"))
+
+    def project(snapshot):
+        assert snapshot.recorded_count == snapshot.expected_count == 12
+        assert snapshot.incomplete_count == snapshot.missing_count == 0
+        results = {}
+        for observation in snapshot.observations:
+            record = observation.comparison.model_dump(mode="json")
+            record.pop("trace_id")
+            record.pop("preflight_duration_ms")
+            for result in record["guard_results"]:
+                result.pop("duration_ms")
+            key = observation.key
+            results[(key.case_index, key.repetition_index, key.baseline)] = record
+        return results
+
+    with _scorer() as scorer:
+        executor = build_phase4b_executor(scorer)
+
+        def run():
+            return asyncio.run(run_comparative_experiment(
+                store, run_id=uuid4(), cases=cases, repetitions=2, execution_kind="offline",
+                runtime_configuration_sha256="a" * 64, router=HeuristicSecurityRouter(), executor=executor,
+            ))
+
+        expected = project(run())
+        with ResourceWindow("trials", {
+            "parent": capture_process_identity(os.getpid()),
+            "wolf": capture_process_identity(scorer.worker_pid),
+        }) as window:
+            actual = project(run())
+        assert actual == expected
+        assert all(not record["adapter_invoked"] for record in actual.values())
+        assert window.report.complete and window.report.workload_completed
+        assert scorer.is_open

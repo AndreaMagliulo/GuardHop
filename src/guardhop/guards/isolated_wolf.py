@@ -116,6 +116,15 @@ class IsolatedWolfScorer:
     def is_open(self) -> bool:
         return not self._closed and self._process is not None and self._process.is_alive()
 
+    @property
+    def worker_pid(self) -> int | None:
+        """Read-only observation seam for the owning evaluation driver.
+
+        A PID alone is not a persistent identity. Pin its creation time while
+        the scorer is open and do not use this metadata to authorize requests.
+        """
+        return self._process.pid if self.is_open else None
+
     def __call__(self, text: str) -> float:
         if not isinstance(text, str):
             raise ValueError("text must be a string")
