@@ -6,8 +6,8 @@ The optional `guardhop.evaluation.resource_monitor` measures an explicit,
 fixed set of owned process identities (parent and/or dedicated Wolf worker).
 It is an evaluation helper, not a guard or a policy component. It does not
 start, stop, enumerate or restart processes, call models, open a database,
-modify the experiment runner, or authorize generation. The only change to
-`IsolatedWolfScorer` is the read-only `worker_pid` observation seam, available
+modify the experiment runner, or authorize generation. In P125B the only change to
+`IsolatedWolfScorer` was the read-only `worker_pid` observation seam, available
 while the scorer is open. The driver owns process lifetime; use the seam from
 that owning thread and pin the PID and creation time before measuring, retaining
 the same identity across successive windows. It is not a security identity.
@@ -90,7 +90,7 @@ metadata = asdict(monitor.report)
 
 This example does not collect startup measurements: the existing constructor
 returns only after the ready handshake. Measuring the worker during its load
-requires an explicit, independently tested startup observation seam. Do not
+requires an explicit, independently tested startup observation seam (added in P125D1 below). Do not
 reinterpret its lifetime CPU counter at readiness as a measured startup delta.
 No benchmark driver or sidecar persistence is changed in this slice. A later
 slice must specify phase boundaries, capture startup separately (or explicitly
@@ -106,3 +106,41 @@ OS memory or GPU memory. Do not infer energy, cost, end-to-end LLM latency, or
 baseline-specific resource use. Compare monitored/unmonitored runs of the
 same development workload before freezing the final experiment. Tests with
 a fake worker are contract evidence, not real Wolf inference measurements.
+
+## Startup observation seam (P125D1)
+
+The optional `IsolatedWolfScorer(on_worker_started=callback)` receives the
+owned child PID once, synchronously in the constructor's owning thread,
+after `Process.start()` and closing the parent's copy of the child pipe,
+before the ready handshake is read. It does not expose the connection or
+change the worker protocol. The worker may already be loading (or may have
+sent ready) before the observer is invoked. No observer is used by default.
+The callback must be trusted, bounded and non-controlling; it is not user
+input or a new gateway API. Its execution consumes the same startup wait
+budget: an overrun aborts startup rather than adding another full wait.
+This does not forcibly interrupt a blocking callback or bound OS spawn time.
+A callback exception (including interruption), timeout, invalid handshake
+or receive failure aborts construction and invokes the existing worker
+cleanup. It must not be used to bypass readiness or authorize a request.
+
+For the external driver, use separate startup windows: a parent-only window
+entered before constructing the scorer and a Wolf-only window entered by
+this callback using the pinned identity. Use an ExitStack around the
+constructor to finalize both at readiness (or on exception); keep worker
+ownership separate and ensure cleanup if any subsequent operation fails.
+A Wolf identity capture failure should be represented by an expected role
+with identity `None`, not an invented zero. Keep the same pinned identities
+for the later joint warmup and trial windows. Do not retry capture after a
+lost identity and accidentally attribute a replacement process.
+
+The Wolf startup CPU delta and sampled RSS start at the first successful
+post-spawn sample, not at process birth; interpreter startup or early model
+loading can already have occurred. The parent's window covers the constructor
+including spawn and the observer, with sampling overhead. Their boundaries
+are different: do not sum their startup CPU or RSS peaks as a joint report.
+A child lost during failed startup can produce a partial RSS peak with null
+CPU; preserve failure flags rather than treating this as a completed run.
+A successful fake-worker startup test demonstrates observation before a
+controlled ready signal and boundary collection, not a measurement of the
+real model's loading cost. The next driver slice will bind phase reports and
+scope metadata to a new run UUID and configuration digest in a sidecar.

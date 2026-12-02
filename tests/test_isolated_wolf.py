@@ -91,7 +91,7 @@ def test_bad_start_fails_closed_without_leaking_internal_error():
     {"revision": "main"}, {"variant": "malicious"},
     {"threads": 0}, {"threads": True},
     {"startup_seconds": 0}, {"inference_seconds": float("inf")},
-    {"busy_seconds": -1},
+    {"busy_seconds": -1}, {"on_worker_started": 1},
 ])
 def test_invalid_worker_configuration_rejected_before_spawn(kwargs):
     with pytest.raises(ValueError):
@@ -202,3 +202,128 @@ def test_resource_window_preserves_comparative_runner_outcomes(tmp_path, monkeyp
         assert all(not record["adapter_invoked"] for record in actual.values())
         assert window.report.complete and window.report.workload_completed
         assert scorer.is_open
+
+
+def fake_gated_start_worker(conn, revision, variant, threads, gate):
+    if gate.wait(5):
+        fake_worker(conn, revision, variant, threads)
+    else:
+        conn.close()
+
+
+def test_start_observer_runs_once_before_ready_and_exposes_owned_pid():
+    import multiprocessing as mp
+    from functools import partial
+
+    gate = mp.get_context("spawn").Event()
+    observed = []
+
+    def started(pid):
+        assert pid in {child.pid for child in mp.active_children()}
+        observed.append(pid)
+        gate.set()  # The worker cannot signal ready until this observer runs.
+
+    with _scorer(worker_target=partial(fake_gated_start_worker, gate=gate),
+                 on_worker_started=started) as scorer:
+        assert observed == [scorer.worker_pid]
+        assert scorer("normal") == 0.02
+    assert observed[0] not in {child.pid for child in mp.active_children()}
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt])
+def test_start_observer_failure_cleans_owned_worker(error_type):
+    import multiprocessing as mp
+
+    observed = []
+
+    def started(pid):
+        observed.append(pid)
+        raise error_type("observer failure")
+
+    with pytest.raises(error_type, match="observer failure"):
+        _scorer(on_worker_started=started)
+    assert len(observed) == 1
+    assert observed[0] not in {child.pid for child in mp.active_children()}
+
+
+def test_start_observer_does_not_extend_ready_deadline():
+    import multiprocessing as mp
+
+    observed = []
+
+    def started(pid):
+        observed.append(pid)
+        time.sleep(0.15)
+
+    with pytest.raises(TimeoutError, match="startup timed out"):
+        _scorer(on_worker_started=started, startup_seconds=0.05)
+    assert len(observed) == 1
+    assert observed[0] not in {child.pid for child in mp.active_children()}
+
+
+def test_start_observer_preserves_initialization_failure():
+    import multiprocessing as mp
+
+    observed = []
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        _scorer(worker_target=fake_bad_start_worker, on_worker_started=observed.append)
+    assert len(observed) == 1
+    assert observed[0] not in {child.pid for child in mp.active_children()}
+
+
+def test_start_observer_can_measure_worker_before_ready():
+    pytest.importorskip("psutil")
+    import multiprocessing as mp
+    from contextlib import ExitStack
+    from functools import partial
+    from guardhop.evaluation.resource_monitor import ResourceWindow, capture_process_identity
+
+    gate = mp.get_context("spawn").Event()
+    windows = []
+    with ExitStack() as stack:
+        def started(pid):
+            window = ResourceWindow("startup", {"wolf": capture_process_identity(pid)})
+            windows.append(stack.enter_context(window))
+            gate.set()
+
+        scorer = _scorer(worker_target=partial(fake_gated_start_worker, gate=gate),
+                         on_worker_started=started)
+        try:
+            stack.close()  # End observation at readiness, before scorer cleanup.
+            assert scorer.is_open
+            report = windows[0].report
+            assert report.complete and report.workload_completed
+            assert report.processes["wolf"].sample_count >= 2
+            assert report.processes["wolf"].cpu_seconds >= 0
+            assert report.processes["wolf"].sampled_peak_rss_bytes > 0
+        finally:
+            scorer.close()
+
+
+def test_failed_startup_observation_keeps_partial_report():
+    pytest.importorskip("psutil")
+    import multiprocessing as mp
+    from contextlib import ExitStack
+    from functools import partial
+    from guardhop.evaluation.resource_monitor import ResourceWindow, capture_process_identity
+
+    gate = mp.get_context("spawn").Event()
+    observed = []
+    windows = []
+    with pytest.raises(TimeoutError, match="startup timed out"):
+        with ExitStack() as stack:
+            def started(pid):
+                observed.append(pid)
+                window = ResourceWindow("startup", {"wolf": capture_process_identity(pid)})
+                windows.append(stack.enter_context(window))
+
+            _scorer(worker_target=partial(fake_gated_start_worker, gate=gate),
+                    on_worker_started=started, startup_seconds=0.25)
+    assert len(observed) == 1
+    assert observed[0] not in {child.pid for child in mp.active_children()}
+    report = windows[0].report
+    assert not report.workload_completed
+    assert not report.complete
+    assert report.processes["wolf"].cpu_seconds is None
+    assert report.processes["wolf"].sample_count >= 1
+    assert report.processes["wolf"].sampled_peak_rss_bytes > 0
