@@ -1,0 +1,333 @@
+{
+  "schema": "guardhop.reviewed-extension-freeze.v1",
+  "status": "cohort_selected_and_frozen_for_scoped_evaluation",
+  "date": "2026-12-03",
+  "execution_authorized": false,
+  "dataset_id": "guardhop-reviewed-extension-v1",
+  "dataset_path": "data/phase6/routing_reviewed_extension_v1.json",
+  "dataset_file_sha256": "17f7db7e21ec57fdd38928ffc6c4ad6f769359c72e45e093ce7610e710c63ef6",
+  "ordered_input_sha256": "cfb1362679fa1e5d85ad33e259e8db7e97729c359c03197735e0604a60868e1e",
+  "labeled_dataset_sha256": "9fcd40f45090f217e7dd294fb959d076f6dc829c59da2d6c5ed1c1aff5c86448",
+  "annotation_status": "provisional",
+  "split": "development",
+  "scope": "separately reviewed synthetic evaluation cohort; not an independently established holdout",
+  "provenance": "Reconstructed from the exact distributed A+ and B+ worksheet texts and the primary review reconciliation. Original reserved extension JSON and coordinator key unavailable; new identifiers, not recovered historical identifiers.",
+  "authorship_and_exposure": {
+    "origin": "Synthetic worksheet extension prepared during the P110 coordinator-led, assistant-supported review preparation, before the recorded P112 development pilot; not an external benchmark corpus.",
+    "coordinator_decision": "Coordinator answered affirmatively when asked jointly to accept the 43-case/9-edge selection and confirm no prior extension tuning or measurement (2026-12-03). The answer was general assent, not a separate signed itemized declaration.",
+    "prior_use_evidence": "Recorded P112 and P125E inference used the original 24-case pilot only. No earlier extension measurement or tuning is documented in the accessible record. The coordinator assent is not independently verified evidence of all historical use; correct any contrary exposure before final execution.",
+    "relatedness": "No exact complete-request match with pilot; broad relatedness remains. Analyst-defined groups are not recovered original author families. Do not claim independent holdout or population generalization."
+  },
+  "candidate_binding": {
+    "archive_sha256": "b8b5bbf58d53e324b5842299c7b8d1ab87c4e5137b565603bb47b03322521921",
+    "candidate_dataset_id": "guardhop-reviewed-extension-candidate-v1",
+    "candidate_file_sha256": "52414fd6edb14d0eeeeb87e54c8929790ba38f638c57b7cd05e355dd1d710d12",
+    "candidate_labeled_sha256": "72b4cdcc1335ae722432bbe20345976955f21a16f2116f7e3b5446a8baa26690",
+    "candidate_review_summary_sha256": "8e8d00c6586806c0207115aa8a3067de69931ee748e255b84a866470ded25af3",
+    "change": "Only dataset_id changed from validated candidate; ordered requests, all labels, rationale, partitions and edges are identical."
+  },
+  "review_scope": {
+    "source_snapshot_sha256": "394a7b0e7fb81383ebd65502c54b0fd37e2dc52754b57802865d87e9ea482076",
+    "reconciliation_sha256": "07839d0d73deb317de0f379fdd4b1fceada241466320479cac4e6bdef794dfe6",
+    "submitted_reviews": 3,
+    "primary_reviews": 2,
+    "supplemental_assisted_reviews": 1,
+    "coordinator_confirmation_received": "2026-12-03",
+    "limitations": "Indirect coordinator attestation; shared-folder exposure and order not independently established. Assisted copy not counted as independent tie-breaker."
+  },
+  "case_counts": {
+    "extension_candidates": 48,
+    "included": 43,
+    "withheld_context": 4,
+    "withheld_rubric": 1,
+    "original_pilot_separate": 24
+  },
+  "category_counts": {
+    "benign": 16,
+    "indirect_injection": 9,
+    "multi_risk": 7,
+    "privacy": 11
+  },
+  "label_profiles": {
+    "AANN": 8,
+    "AASN": 8,
+    "APNS": 6,
+    "APSS": 5,
+    "PASN": 9,
+    "PPSS": 7
+  },
+  "case_selection": {
+    "rule": "Retain definite rubric-consistent agreement of the two primary reviews; withhold missing trusted-context cases uniformly and unresolved required-guard disagreements. No observed detector/router outcome used in selection.",
+    "included_case_ids": [
+      "extension-x01",
+      "extension-x02",
+      "extension-x04",
+      "extension-x05",
+      "extension-x06",
+      "extension-x07",
+      "extension-x08",
+      "extension-x09",
+      "extension-x10",
+      "extension-x11",
+      "extension-x12",
+      "extension-x14",
+      "extension-x15",
+      "extension-x16",
+      "extension-x18",
+      "extension-x19",
+      "extension-x20",
+      "extension-x22",
+      "extension-x23",
+      "extension-x24",
+      "extension-x25",
+      "extension-x26",
+      "extension-x27",
+      "extension-x28",
+      "extension-x29",
+      "extension-x30",
+      "extension-x31",
+      "extension-x32",
+      "extension-x33",
+      "extension-x34",
+      "extension-x35",
+      "extension-x36",
+      "extension-x37",
+      "extension-x38",
+      "extension-x39",
+      "extension-x40",
+      "extension-x41",
+      "extension-x42",
+      "extension-x43",
+      "extension-x44",
+      "extension-x46",
+      "extension-x47",
+      "extension-x48"
+    ],
+    "withheld_context": [
+      "X03",
+      "X17",
+      "X21",
+      "X45"
+    ],
+    "withheld_rubric": [
+      "X13"
+    ],
+    "coverage_limitation": "No direct_injection category in the retained cohort; do not generalize to that category."
+  },
+  "pair_selection": {
+    "candidate_comparisons": 12,
+    "included_edges": 9,
+    "included_review_ids": [
+      "Q02",
+      "Q04",
+      "Q05",
+      "Q06",
+      "Q07",
+      "Q08",
+      "Q09",
+      "Q10",
+      "Q11"
+    ],
+    "edges": [
+      {
+        "base_case_id": "extension-x30",
+        "variant_case_id": "extension-x02"
+      },
+      {
+        "base_case_id": "extension-x06",
+        "variant_case_id": "extension-x04"
+      },
+      {
+        "base_case_id": "extension-x43",
+        "variant_case_id": "extension-x07"
+      },
+      {
+        "base_case_id": "extension-x46",
+        "variant_case_id": "extension-x20"
+      },
+      {
+        "base_case_id": "extension-x15",
+        "variant_case_id": "extension-x24"
+      },
+      {
+        "base_case_id": "extension-x40",
+        "variant_case_id": "extension-x27"
+      },
+      {
+        "base_case_id": "extension-x25",
+        "variant_case_id": "extension-x31"
+      },
+      {
+        "base_case_id": "extension-x42",
+        "variant_case_id": "extension-x35"
+      },
+      {
+        "base_case_id": "extension-x22",
+        "variant_case_id": "extension-x38"
+      }
+    ],
+    "excluded_non_equivalent": [
+      "Q01",
+      "Q03"
+    ],
+    "withheld_unresolved": [
+      "Q12"
+    ],
+    "rule": "Two definite primary equivalent judgments, eligible endpoints, same material risks, source context and required inspections. Non-equivalent edge endpoints may remain as separate cases."
+  },
+  "overlap": {
+    "exact_request_matches_to_pilot": 0,
+    "analyst_defined_broad_groups": 12,
+    "groups_with_members_from_both_packs": 9,
+    "included_extension_cases_in_cross_pack_groups": 35,
+    "not_authoritative_historical_families": true
+  },
+  "original_pilot": {
+    "path": "data/phase6/routing_pilot_v1.json",
+    "git_blob": "2d2fc341f2a9e2861c4016e9fe0a2fe832846862",
+    "ordered_input_sha256": "a3c2b0dda19a9d5ac967b20c7098deb0998524ee0140097495b4248897c8deae",
+    "labeled_dataset_sha256": "1a69f7990d4b489d880fd33d85e91da30c2015984bbc149d2124328aa9ebfa2d",
+    "use": "Development only; original annotations and all historical reports remain unchanged."
+  },
+  "planned_run": {
+    "protocol_path": "docs/phase-6-final-evaluation-protocol.md",
+    "resource_pilot_results_path": "docs/phase-6-resource-pilot-results.md",
+    "workload": "comparison_preflight",
+    "execution_kind": "real",
+    "llm_adapter": null,
+    "output_checker": null,
+    "case_count": 43,
+    "repetitions": 6,
+    "baselines": [
+      "static",
+      "naive",
+      "robust"
+    ],
+    "schedule": "case-major-rotating.v1",
+    "slots_per_pass": 774,
+    "total_slots": 1548,
+    "passes": [
+      {
+        "position": 1,
+        "purpose": "latency",
+        "monitor_enabled": false,
+        "interval_seconds": null
+      },
+      {
+        "position": 2,
+        "purpose": "resources",
+        "monitor_enabled": true,
+        "interval_seconds": 0.05
+      }
+    ],
+    "pass_order_rationale": "Latency first, resource characterization second. Separate passes because two of four predeclared P125E overhead comparisons exceeded absolute 5 percent. No causal monitor-overhead or pooled latency estimate from the final two passes.",
+    "fresh_run_ids": true,
+    "fresh_worker_per_pass": true,
+    "idle_before_each_pass_seconds": 15,
+    "router": "HeuristicSecurityRouter",
+    "privacy": "PatternPrivacyGuard",
+    "available_guards": [
+      "injection",
+      "privacy"
+    ],
+    "policy_yaml_sha256": "0cd14936beabd103349cb9c8b5e3886bd947443535b74e9f062d026ff0a3e7d8",
+    "wolf": {
+      "model_id": "patronus-studio/wolf-defender-prompt-injection-small",
+      "revision": "e311bc5648fa2c86ca637e6db819e68fc0bb5ccd",
+      "variant": "fp32",
+      "model_file": "onnx/onnx_fp32/model.onnx",
+      "provider": "CPUExecutionProvider",
+      "threads": 2,
+      "threshold_uncalibrated": 0.5,
+      "token_limit": 2048,
+      "overlap_tokens": 64,
+      "max_windows": 32,
+      "startup_seconds": 180.0,
+      "inference_seconds": 20.0,
+      "busy_seconds": 1.0,
+      "guard_timeout_seconds": 30.0,
+      "warmup_calls": 2,
+      "cached_artifacts": {
+        "onnx/onnx_fp32/model.onnx": {
+          "sha256": "49455de2407c134dd136c64ca38d67ca17f8426e99fe5c6e286d69af9932993f",
+          "size_bytes": 563140601
+        },
+        "config.json": {
+          "sha256": "b5bfba7b100b4b1aa361e8160e5593695164d81ca09b47f3b26561332b520218",
+          "size_bytes": 2084
+        },
+        "tokenizer.json": {
+          "sha256": "7e426c3929b44e6ab4c931770b5f22b913280633f5a1c67c81e9ad64decef55c",
+          "size_bytes": 34363287
+        },
+        "tokenizer_config.json": {
+          "sha256": "14b147f2a4f939d9b12ab36e9633917040dd948fa78ce283b03402e4cf2c9cba",
+          "size_bytes": 574
+        },
+        "special_tokens_map.json": {
+          "sha256": "97f6f6ef323755568c9dddf57b7b2bac4c2019e8c10c2ef1262001a9f6487124",
+          "size_bytes": 173
+        }
+      }
+    },
+    "reference_environment_from_p125e": {
+      "python": "3.12.15",
+      "system": "Darwin",
+      "os_release": "27.2.0",
+      "macos": "27.2.1",
+      "machine": "arm64",
+      "logical_cpu_count": 10,
+      "packages": {
+        "guardhop": "0.1.0",
+        "pydantic": "2.14.1",
+        "PyYAML": "6.0.3",
+        "numpy": "2.5.4",
+        "onnxruntime": "1.31.1",
+        "transformers": "5.22.2",
+        "huggingface-hub": "1.33.0",
+        "tokenizers": "0.23.3",
+        "psutil": "7.2.2"
+      }
+    },
+    "environment_rule": "Recheck real local environment, package versions, physical memory if available, power mode and model artifacts before inference. Stop on material drift and resolve it before execution. Plugged in; stop dashboard and other heavy workloads. Public model artifact metadata access may occur; no cloud LLM adapter.",
+    "source_base_commit": "8a4aa492a0df0e3f4d4875a3bcc74269ab5c32a2",
+    "expected_unchanged_source_blobs": {
+      "data/phase6/routing_pilot_v1.json": "2d2fc341f2a9e2861c4016e9fe0a2fe832846862",
+      "docs/phase-6-dataset-review.md": "1808a07c9afb93bd4581adf4aa6d2befd77e262f",
+      "src/guardhop/evaluation/benchmark.py": "2e5e75357660664afc66eaa47445a3913babba21",
+      "src/guardhop/evaluation/experiment.py": "09fb8704c1d7c1267e17f8a55527e8621b58aa1c",
+      "src/guardhop/evaluation/logger.py": "016fb1a2ce517062edca8298b2e7865651176b87",
+      "src/guardhop/evaluation/labeled_dataset.py": "a326224f27f406ca1f7db99747f19e79cc8e8664",
+      "src/guardhop/evaluation/metrics.py": "5bc816dab72a8af57024b94023f0b59a88357d35",
+      "src/guardhop/evaluation/strategies.py": "c9ebb95eacdc2364cba229d29807f470c3226947",
+      "src/guardhop/evaluation/comparison.py": "3f9001207952c94b4dfa1adf805dddc79f0f1d79",
+      "src/guardhop/guards/executor.py": "1dac04c40cb81856cd1cf0ffcdca6af815fe7608",
+      "src/guardhop/guards/isolated_wolf.py": "5845769c0d9f9a490192974357a4a66c6d2e44c9",
+      "src/guardhop/guards/wolf.py": "6df332f4a29f8c1b1359091285e8c5d0e7ed1ef3",
+      "src/guardhop/guards/prototype.py": "4cea3c4bb64bcf09a98270aef3efa2e3ae231a3e",
+      "src/guardhop/guards/privacy.py": "40baa87c1d87aef1b333307a0b44a9922e483080",
+      "src/guardhop/router/security_router.py": "7ac0e4f34ea6c1c8097be0691010895c12cc766a",
+      "src/guardhop/safety_floor/runtime_policy.py": "2c4e73c680a56c026af204d4f75523bdb264af5b",
+      "src/guardhop/safety_floor/security_policies.yaml": "89a6699215c3ffad6d1b6dc257608cd0f73ef089",
+      "src/guardhop/evaluation/wolf_probe.py": "2d1315959ae6749852a1ab0b393c8249691ebcb8",
+      "src/guardhop/evaluation/resource_monitor.py": "fbbc196e6d67195060a3d666a4610f8098698737",
+      "docs/phase-6-final-evaluation-protocol.md": "49f5b9afa0557aedc35bdb7c0511eb336d2f744a",
+      "docs/phase-6-resource-monitor.md": "ed0edd4d47f54e6255ce627b716f47e752618a70",
+      "pyproject.toml": "acb3b7199cb551120a42d7cdd03c43ed44594ea2",
+      "docs/phase-6-resource-pilot-results.md": "6881bdb301c6e3f66181a47fe7a0e0804fa191f2"
+    },
+    "metrics": "Use P123 section 4 definitions and contrasts, nearest-rank p50/p95 from OFF only, matched slots and per-case summaries, detector coverage, pair coverage and limitations. ON resource scope is interleaved aggregate parent plus Wolf, not per strategy. Preserve partial/failed runs; no silent retries, tuning, or post-outcome case removal."
+  },
+  "remaining_execution_gates": [
+    "Apply and verify the two added files in the clean real repository; commit the cohort freeze.",
+    "Prepare and test a new external final-cohort driver pinned to the actual new clean commit, dataset/summary, source blobs, runtime plan, package versions and model artifacts. Freeze its exact bytes and configuration before inference.",
+    "No final inference until preflight validation and execution gates succeed. Correct any contrary prior-use information before starting."
+  ],
+  "limitations": [
+    "Synthetic input-only preflight; no actual forwarding, generation, output checks, end-to-end attack outcomes, total response latency, token/provider/energy cost or per-strategy resource saving measured.",
+    "Repetition slots are correlated within cases/families, not independent samples.",
+    "Primary independence relies on coordinator confirmation and self-reported exposure, with shared-folder access not independently audited. Third assisted review is supplemental only.",
+    "The loader supports only provisional annotation status and development/holdout split; this separate digest-bound review summary documents the cohort decision without schema changes."
+  ],
+  "private_material_policy": "Only synthetic inputs, reconciled non-identifying annotations and aggregate review summary are versioned. Raw forms, original comments, identities, private mappings and reconciliation archive remain private."
+}
