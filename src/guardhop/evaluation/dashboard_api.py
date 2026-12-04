@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardhop.evaluation.dashboard import build_dashboard_read_model
 from guardhop.evaluation.console_view import render_console
+from guardhop.evaluation.final_evidence import load_final_evidence
 from guardhop.evaluation.inspector import PipelineInspector, build_pipeline_inspector
 from guardhop.evaluation.labeled_dataset import load_labeled_dataset
 from guardhop.evaluation.logger import SQLiteAuditStore
@@ -62,6 +63,7 @@ def create_dashboard_app() -> FastAPI:
     """
     database, run_id = os.environ.get(_DB_ENV), os.environ.get(_RUN_ENV)
     payloads = None
+    final_evidence = None
     if database is None and run_id is None:
         status, detail = 404, "dashboard_disabled"
     else:
@@ -74,6 +76,8 @@ def create_dashboard_app() -> FastAPI:
                 # or validation input (which may contain private local data).
                 # No silent fallback, retry or change to the source files.
                 pass
+            if payloads is not None:
+                final_evidence = load_final_evidence(database, json.loads(payloads[0])["run"])
 
     app = FastAPI(title="GuardHop Historical Dashboard", openapi_url=None,
                   docs_url=None, redoc_url=None, redirect_slashes=False)
@@ -163,8 +167,8 @@ def create_dashboard_app() -> FastAPI:
                 if comparison is None:
                     return console_response(render_console(view, message="Observation outside the experiment"), code=404)
                 return console_response(render_console(view, data, catalog=json.loads(payloads[1].catalog_payload),
-                                                       comparison=json.loads(comparison)))
-            return console_response(render_console(view, data, detector=detector))
+                                                       comparison=json.loads(comparison), final_evidence=final_evidence))
+            return console_response(render_console(view, data, detector=detector, final_evidence=final_evidence))
         except Exception:
             # Presentation failure must not display partially rendered or raw data.
             return console_response(render_console(view, message="Historical evidence unavailable"), code=503)

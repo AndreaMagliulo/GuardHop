@@ -38,10 +38,45 @@ run has 43 distinct cases, six repetitions and 774 recorded slots. These
 are historical observations; opening a page starts neither a guard nor an
 LLM call. A selected-check pass is not proof of safe forwarding. The
 separate ON run `87d0cb2b-4a98-4093-9696-e4786296b661` contains the resource
-measurement; the resource sidecar is not yet a console view. Do not mix the
+measurement; P130B presents that separate evidence as described below. Do not mix the
 latencies from the two runs or attribute aggregate CPU/RSS to one strategy.
 
 Keep the original databases closed and unchanged under ignored
 `local-results/`. Do not expose the unauthenticated console beyond loopback.
 If the required evidence is absent or invalid, stop and restore it from the
 verified archive instead of creating mock results or repeating the benchmark.
+
+## Performance reading guide and audited resource pair (P130B)
+
+The Performance view exposes selected and attempted totals, policy omission
+rates with denominators, and preflight p50/p95. Relative attempted workload
+is computed only for complete, comparable runs with nonzero Static workload
+and no recorded operational/guard errors or timeouts. It is not a CPU saving.
+An early block may prevent a selected guard from being reached.
+
+For this university demo, `evaluation/final_evidence.py` recognizes only the
+exact audited P127B pair in the existing local directory convention:
+
+- `local-results/measurements/phase6/<run UUID>/audit.sqlite3` for both passes;
+- `local-results/measurements/phase6/87d0cb2b-4a98-4093-9696-e4786296b661/resources.json`.
+
+Keep these files from `GuardHop_P127B_Final_Evidence.zip` (SHA-256
+`f182c463d996b534882db2b2bf1b9fa3b562c987633c7025f4593bf2362f1d23`).
+The normal bound projection is built first. The exact current database pin
+and declared manifest identity determine its verified monitor label. The
+companion database and ON sidecar must also match the audited byte pins before
+resources are displayed. Unknown or invalid evidence leaves the generic
+historical console usable; the monitor state or resource panel remains
+unavailable rather than assuming zeros or another run's measurements.
+No new environment variable, client-controlled path, JSON API field, dependency,
+model call, benchmark, or write to historical evidence is introduced.
+
+The resources panel covers the ON trials window only (parent and dedicated
+Wolf worker, user + system CPU seconds and sampled aggregate peak RSS in MiB).
+It shows complete samples and Wolf's share of aggregate CPU. It does not
+sum startup windows, attribute resources per strategy, or infer energy/cost.
+This intentionally narrow adapter to the audited evidence is not a general
+resource-sidecar ingestion API, nor proof of tamper resistance against a
+concurrent hostile local writer. Keep both database files closed and trusted.
+For an unrelated run the normal historical metrics still work without an
+asserted monitor mode. Use the OFF run above for primary latency comparisons.

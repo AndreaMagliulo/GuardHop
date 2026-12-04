@@ -12,6 +12,8 @@ from importlib.resources import files
 from math import ceil
 from string import Template
 
+from guardhop.evaluation.final_evidence import FinalEvidence
+
 
 _NAV = (("overview", "/", "Overview"), ("performance", "/performance", "Performance"),
         ("inspector", "/inspector", "Pipeline inspector"))
@@ -203,19 +205,84 @@ def _coverage(rows: list[dict], detector: str) -> str:
             '<p>Precision, recall and FPR are conditional on binary verdicts. The bars use all planned annotated-positive trials.</p>'))
 
 
-def _overview(data: dict, detector: str) -> str:
+def _overview(data: dict, detector: str, evidence: FinalEvidence | None) -> str:
     rows = data["baselines"]
     exact = _table(("Strategy", "Annotated omission", "Policy omission", "Passed execution omission", "Benign over-routing", "p50 / p95"), [
         (_SHORT[r["baseline"]], _rate(d["oracle_route_omission_rate"]), _rate(d["policy_route_omission_rate"]),
          _rate(d["oracle_passed_execution_omission_rate"]), _rate(d["benign_overrouting_rate"]),
          f'{_ms(d["latency"]["p50_ms"])} / {_ms(d["latency"]["p95_ms"])}') for r in rows for d in (r["descriptive"],)], "Exact comparison rates")
-    return (_title("Experiment overview") + _summary(data["run"]) + '<div class="overview-grid">' +
+    return (_title("Experiment overview") + _source_scope(evidence) + _summary(data["run"]) + '<div class="overview-grid">' +
             _tradeoff(rows) + _workload(rows) + '</div>' + _coverage(rows, detector) +
             _details("Exact counts and outcomes", exact + _outcomes(rows) +
                      '<p>Annotations are provisional. A preflight pass is not a successful attack or authorization to generate.</p>'))
 
 
-def _performance(data: dict) -> str:
+def _source_scope(evidence: FinalEvidence | None) -> str:
+    if evidence is None:
+        label = "Monitor state not verified for this snapshot"
+        note = "Latency refers only to the selected historical run. Resource data are not inferred."
+    elif evidence.monitor == "off":
+        label = "Primary latency evidence: Monitor OFF"
+        note = "The monitored pass is separate. CPU and RAM are shown only from verified ON evidence."
+    else:
+        label = "Monitored evidence: Monitor ON"
+        note = "Use the OFF pass for primary latency comparisons. Latencies here include the monitored run conditions."
+    return f'<div class="evidence-note"><strong>{_text(label)}</strong><p>{_text(note)}</p></div>'
+
+
+def _comparison_guide(data: dict) -> str:
+    rows = data["baselines"]
+    table = _table(("Strategy", "Selected checks", "Attempted checks", "Policy omissions", "p50 / p95"), [
+        (_NAMES[r["baseline"]], d["selected_guard_count"], d["attempted_guard_count"],
+         _rate(d["policy_route_omission_rate"]), f'{_ms(d["latency"]["p50_ms"])} / {_ms(d["latency"]["p95_ms"])}')
+        for r in rows for d in (r["descriptive"],)], "Strategy comparison")
+    planned = data["run"]["case_count"] * data["run"]["repetitions"]
+    comparable = data["run"]["snapshot_complete"] and planned > 0 and all(
+        d["planned_count"] == d["recorded_count"] == d["selection_count"] == planned
+        and d["operational_error_count"] == d["guard_error_count"] == d["guard_timeout_count"] == 0
+        for row in rows for d in (row["descriptive"],))
+    by_baseline = {r["baseline"]: r["descriptive"] for r in rows}
+    static = by_baseline["static"]["attempted_guard_count"]
+    robust = by_baseline["robust"]["attempted_guard_count"]
+    if not comparable:
+        message = "Complete, comparable observations required for relative workload."
+    elif static == 0:
+        message = "Relative workload is undefined when Static attempts no checks."
+    elif robust < static:
+        message = f'{100 * (static - robust) / static:.2f}% fewer attempted checks with Robust than Static ({robust} vs {static}).'
+    elif robust > static:
+        message = f'{100 * (robust - static) / static:.2f}% more attempted checks with Robust than Static ({robust} vs {static}).'
+    else:
+        message = f'Robust and Static attempt the same number of checks ({static}).'
+    note = ('<div class="comparison-note"><strong>' + _text(message) + '</strong>'
+            '<p>Selected checks are chosen; attempted checks are reached. An early block can stop later checks. '
+            'Policy omissions count trials missing at least one required control, not successful attacks. '
+            'p50 is the median; p95 is the 95th percentile of preflight latency. '
+            'Lower latency alone is not evidence of safer routing.</p></div>')
+    return _panel("Compare strategies", table + note, "Recorded counts and eligible rates", "comparison-guide")
+
+
+def _resource_panel(evidence: FinalEvidence | None) -> str:
+    resource = evidence.resources if evidence is not None else None
+    if resource is None:
+        return _panel("Resource evidence not available", '<p class="empty">The console needs the audited OFF/ON pair and ON resource sidecar. Missing evidence is not zero CPU or RAM.</p>', extra="coverage")
+    share = "N/A" if resource.cpu_seconds == 0 else f'{_number(100 * resource.wolf_cpu_seconds / resource.cpu_seconds)}%'
+    values = ((_number(resource.cpu_seconds, 3) + " s", "Aggregate CPU (user + system)"),
+              (_number(resource.sampled_peak_rss_bytes / 1048576) + " MiB", "Sampled aggregate peak RSS"),
+              (share, "Wolf share of CPU"),
+              (f'{resource.complete_sample_count}/{resource.sample_attempts}', "Complete samples"))
+    cards = '<div class="resource-values">' + "".join(
+        f'<div><div class="metric-value">{_text(value)}</div><div class="metric-label">{_text(label)}</div></div>'
+        for value, label in values) + '</div>'
+    note = ('<div class="comparison-note"><strong>Not per strategy</strong>'
+            '<p>Trials window only: parent and dedicated Wolf worker across the whole interleaved comparison, '
+            'including runner SQLite work. Startup and warmup are excluded. Peak RSS is sampled; shared pages may '
+            'be counted twice. Requested interval: 50 ms, not an exact sampling frequency.</p>'
+            f'<p>Resource run: {_text(resource.run_id)}</p></div>')
+    return _panel("Measured resources (Monitor ON)", cards + note, "Audited historical pair", "coverage")
+
+
+def _performance(data: dict, evidence: FinalEvidence | None) -> str:
     rows = data["baselines"]
     reliability = _table(("Strategy", "Recorded / planned", "Missing", "Incomplete", "Operational errors", "Guard errors / timeouts", "Latency samples"), [
         (_SHORT[r["baseline"]], f'{d["recorded_count"]}/{d["planned_count"]}', d["missing_count"], d["incomplete_count"],
@@ -224,8 +291,9 @@ def _performance(data: dict) -> str:
     pairs = _table(("Strategy", "Pair coverage", "New annotated omission", "Block-to-pass"), [
         (_SHORT[r["baseline"]], _rate(p["pair_coverage"]), _rate(p["selection"]["new_required_omission_rate"]), _rate(p["guard_block_to_pass_rate"]))
         for r in rows for p in (r["candidate_pairs"],)], "Candidate pair comparison")
-    return (_title("Performance & usage") + _summary(data["run"]) + '<div class="overview-grid">' +
-            _workload(rows) + _latency_panel(rows) + '</div>' +
+    return (_title("Performance & usage") + _source_scope(evidence) + _summary(data["run"]) +
+            _comparison_guide(data) + '<div class="overview-grid">' + _workload(rows) + _latency_panel(rows) + '</div>' +
+            _resource_panel(evidence) +
             _panel("Reliability", reliability, extra="coverage") + _panel("Candidate pairs", pairs, "Provisional equivalence", "coverage") +
             _details("Measurement scope", '<p>Measured preflight only. No generation, billing or throughput measurement. Block-to-pass is not evidence of attack success.</p>'))
 
@@ -286,7 +354,7 @@ def _trace_row(row: dict, guards: tuple[str, ...]) -> str:
             "".join(f'<td>{cell}</td>' for cell in cells) + '</tr>')
 
 
-def _inspector(catalog: dict, data: dict) -> str:
+def _inspector(catalog: dict, data: dict, evidence: FinalEvidence | None) -> str:
     case = data["case"]
     run = catalog["run"]
     rows = data["baselines"]
@@ -321,13 +389,14 @@ def _inspector(catalog: dict, data: dict) -> str:
     guard_table = _table(("Strategy", "Guard", "State", "Duration"), [
         (_SHORT[r["baseline"]], _GUARDS[g["guard"]], _STATES[g["state"]][1], _ms(g["duration_ms"]))
         for r in rows for g in (r["guard_states"] or [])], "All recorded guard states")
-    return (_title("Pipeline inspector") + controls + context + notice + '<div class="workspace">' +
+    return (_title("Pipeline inspector") + _source_scope(evidence) + controls + context + notice + '<div class="workspace">' +
             _panel("Decision trace", trace, "Recorded states, not a time axis") + _latency_panel(rows, individual=True) + '</div>' +
             _details("Recorded fields and scope", fields + guard_table + '<p>Guard columns use catalog order; the attempted sequence is separate. Annotation omissions and policy omissions are distinct. No LLM invocation.</p>'))
 
 
 def render_console(view: str, overview: dict | None = None, *, detector: str = "injection",
-                   catalog: dict | None = None, comparison: dict | None = None, message: str = "") -> str:
+                   catalog: dict | None = None, comparison: dict | None = None, message: str = "",
+                   final_evidence: FinalEvidence | None = None) -> str:
     """Render one view from bounded, validated projection data only."""
     nav = "".join(
         f'<a href="{href}"{current}>{label}</a>'
@@ -341,11 +410,11 @@ def render_console(view: str, overview: dict | None = None, *, detector: str = "
         run = overview["run"]
         meta = "Historical snapshot · provisional labels"
         if view == "inspector":
-            content = _inspector(catalog, comparison)
+            content = _inspector(catalog, comparison, final_evidence)
         elif view == "performance":
-            content = _performance(overview)
+            content = _performance(overview, final_evidence)
         else:
-            content = _overview(overview, detector)
+            content = _overview(overview, detector, final_evidence)
         if not run["snapshot_complete"]:
             content = (f'<div class="callout">Incomplete snapshot: {run["missing_count"]} missing, {run["incomplete_count"]} incomplete.</div>' + content)
         provenance = [("Dataset", run["dataset_id"]), ("Run", run["run_id"]),
