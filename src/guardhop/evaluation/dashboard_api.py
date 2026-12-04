@@ -28,7 +28,10 @@ from guardhop.evaluation.logger import SQLiteAuditStore
 
 _DB_ENV = "GUARDHOP_DASHBOARD_DB"
 _RUN_ENV = "GUARDHOP_DASHBOARD_RUN_ID"
-_PILOT = Path("data/phase6/routing_pilot_v1.json")
+_DATASET_FILES = {
+    "guardhop-routing-pilot-v1": Path("data/phase6/routing_pilot_v1.json"),
+    "guardhop-reviewed-extension-v1": Path("data/phase6/routing_reviewed_extension_v1.json"),
+}
 
 
 def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector]:
@@ -36,8 +39,13 @@ def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector
     identity = UUID(run_id)
     if str(identity) != run_id or not database:
         raise ValueError("Invalid dashboard source configuration")
-    dataset = load_labeled_dataset(_PILOT)
     snapshot = SQLiteAuditStore(database, read_only=True).snapshot(identity)
+    binding = snapshot.manifest.dataset_binding
+    if binding is None or binding.dataset_id not in _DATASET_FILES:
+        raise ValueError("Unsupported dashboard dataset binding")
+    # The validated run selects a fixed repository file, never a caller path.
+    # Both projections independently verify the complete manifest binding.
+    dataset = load_labeled_dataset(_DATASET_FILES[binding.dataset_id])
     projection = build_dashboard_read_model(snapshot, dataset)
     overview = json.dumps(projection.to_payload(), allow_nan=False, separators=(",", ":")).encode("utf-8")
     return overview, build_pipeline_inspector(snapshot, dataset)
