@@ -113,3 +113,23 @@ no model, guard, benchmark or LLM and writes no historical files. Use the
 verified OFF run above for primary latency evidence. If source evidence is
 unavailable, no fabricated demo is presented. A live demo, if desired,
 requires a separate contract and must not be mixed with historical replay.
+
+## Native stage navigation and motion (P130D)
+
+Scenario, stage and Previous/Next links retain the allowlisted GET query and
+add a browser-only fragment pointing to the focusable stage navigation.
+This keeps the selected stage and its context visible after a page load;
+keyboard users can continue from the stage navigation rather than the top
+of the document. The active stage has both a visible shape cue and
+`aria-current="step"`. The stage is named by its heading. Browser titles
+identify the view and, for the replay, the current stage. Unavailable
+sources and invalid selections do not claim a stage.
+
+A short 120 ms transform transition gives pointer press feedback only on
+the replay controls. It is disabled for keyboard-visible focus, reduced
+motion and touch-only pointers. The data, graphs and stage contents do
+not animate or imply event timing. No JavaScript, dependency, CSP change,
+API change or new inference is needed. The layout wraps on small screens;
+at 360 CSS pixels or narrower the stages stack vertically. Comparison
+tables may retain their own horizontal scroll region. This is a focused
+usability improvement, not a claim of full WCAG conformance.

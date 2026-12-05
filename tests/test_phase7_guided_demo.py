@@ -49,7 +49,7 @@ def test_all_steps(demo_client, step, title):
     assert response.status_code == 200
     assert f'data-step="{step}"' in response.text
     assert f'aria-current="step"' in response.text
-    assert f'<h2>{title}</h2>' in response.text
+    assert f'<h2 id="demo-stage-heading">{title}</h2>' in response.text
     if step:
         for name in ("Static Full", "Naive Adaptive", "Robust Adaptive"):
             assert name in response.text

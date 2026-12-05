@@ -422,7 +422,7 @@ def demo_scenarios(catalog: dict) -> dict[str, dict]:
 
 def _demo_link(category: str, step: int) -> str:
     # Category and step are allowlisted before reaching this renderer.
-    return f'/demo?scenario={_text(category)}&amp;step={step}'
+    return f'/demo?scenario={_text(category)}&amp;step={step}#demo-stages'
 
 
 def _demo_facts(facts: list[tuple[str, str]]) -> str:
@@ -503,9 +503,9 @@ def _guided_demo(catalog: dict, data: dict, step: int, evidence: FinalEvidence |
             '<nav class="demo-scenarios" aria-label="Demo scenarios">' + scenarios + '</nav>' +
             f'<div class="demo-case"><strong>{_text(case["case_id"])}</strong><span>First dataset case per category · Repetition 1</span>'
             f'<a href="/inspector?case={case["case_index"]}&amp;repetition=0">Open full trace</a></div>' +
-            '<nav class="demo-steps" aria-label="Pipeline stages">' + steps + '</nav>' +
-            f'<section class="demo-stage" data-case-index="{case["case_index"]}" data-repetition-index="0" data-step="{step}">'
-            f'<h2>{_text(DEMO_STEPS[step])}</h2><p class="demo-guide">{_text(_DEMO_GUIDE[step])}</p>' + body + '</section>' +
+            '<nav class="demo-steps" id="demo-stages" tabindex="-1" aria-label="Pipeline stages">' + steps + '</nav>' +
+            f'<section class="demo-stage" aria-labelledby="demo-stage-heading" data-case-index="{case["case_index"]}" data-repetition-index="0" data-step="{step}">'
+            f'<h2 id="demo-stage-heading">{_text(DEMO_STEPS[step])}</h2><p class="demo-guide">{_text(_DEMO_GUIDE[step])}</p>' + body + '</section>' +
             '<div class="demo-footer"><span class="hint">Step ' + str(step+1) + ' of ' + str(len(DEMO_STEPS)) + '</span>' +
             '<div>' + prev + following + '</div></div></section>')
 
@@ -522,13 +522,16 @@ def render_console(view: str, overview: dict | None = None, *, detector: str = "
     if message or overview is None:
         content = _title("Historical evidence") + _panel(message or "No historical run configured", '<p class="empty">Check the local dashboard configuration and restart the server.</p>')
         meta = "Local workspace"
+        page_title = "Historical evidence"
     else:
         run = overview["run"]
         meta = "Historical snapshot · provisional labels"
+        page_title = next((label for key, _, label in _NAV if key == view), "Overview")
         if view == "inspector":
             content = _inspector(catalog, comparison, final_evidence)
         elif view == "demo":
             content = _guided_demo(catalog, comparison, demo_step, final_evidence)
+            page_title += ": " + DEMO_STEPS[demo_step]
         elif view == "performance":
             content = _performance(overview, final_evidence)
         else:
@@ -541,4 +544,4 @@ def render_console(view: str, overview: dict | None = None, *, detector: str = "
                       ("Configuration SHA-256", run["configuration_sha256"])]
         content += _details("Evidence identity", '<dl>' + "".join(f'<dt>{_text(k)}</dt><dd>{_text(v)}</dd>' for k, v in provenance) + '</dl><p>Closed historical snapshot. Repetitions are not independent cases. No live gateway connection.</p>')
     shell = Template(files("guardhop.evaluation").joinpath("console", "index.html").read_text(encoding="utf-8"))
-    return shell.substitute(nav=nav, meta=_text(meta), content=content)
+    return shell.substitute(nav=nav, meta=_text(meta), content=content, title=_text(page_title))
