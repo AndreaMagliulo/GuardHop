@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardhop.evaluation.dashboard import build_dashboard_read_model
-from guardhop.evaluation.console_view import render_console
+from guardhop.evaluation.console_view import DEMO_CATEGORIES, DEMO_STEPS, demo_scenarios, render_console
 from guardhop.evaluation.final_evidence import load_final_evidence
 from guardhop.evaluation.inspector import PipelineInspector, build_pipeline_inspector
 from guardhop.evaluation.labeled_dataset import load_labeled_dataset
@@ -142,7 +142,7 @@ def create_dashboard_app() -> FastAPI:
         # GET parameters affect only presentation. Do not echo arbitrary text,
         # allow duplicate values, or accept any source/strategy selector.
         allowed = {"overview": {"detector"}, "performance": set(),
-                   "inspector": {"case", "repetition"}}[view]
+                   "inspector": {"case", "repetition"}, "demo": {"scenario", "step"}}[view]
         if len(request.scope.get("query_string", b"")) > 256:
             return console_response(render_console(view, message="Invalid view selection"), code=400)
         params = request.query_params
@@ -157,11 +157,28 @@ def create_dashboard_app() -> FastAPI:
         if detector not in ("injection", "privacy") or not all(
                 re.fullmatch(r"0|[1-9][0-9]{0,4}", i) for i in indices):
             return console_response(render_console(view, message="Invalid view selection"), code=400)
+        scenario = params.get("scenario")
+        step = params.get("step", "0")
+        if view == "demo" and ((scenario is not None and scenario not in DEMO_CATEGORIES)
+                               or step not in tuple(str(i) for i in range(len(DEMO_STEPS)))):
+            return console_response(render_console(view, message="Invalid view selection"), code=400)
         if payloads is None:
             message = "No historical run configured" if status == 404 else "Historical evidence unavailable"
             return console_response(render_console(view, message=message))
         try:
             data = json.loads(payloads[0])
+            if view == "demo":
+                catalog = json.loads(payloads[1].catalog_payload)
+                scenarios = demo_scenarios(catalog)
+                chosen = scenario if scenario is not None else next(iter(scenarios), None)
+                if chosen not in scenarios:
+                    return console_response(render_console(view, message="Scenario not in this experiment"), code=404)
+                comparison = payloads[1].comparison_payload(scenarios[chosen]["case_index"], 0)
+                if comparison is None:
+                    return console_response(render_console(view, message="Observation outside the experiment"), code=404)
+                return console_response(render_console(view, data, catalog=catalog,
+                                                       comparison=json.loads(comparison), final_evidence=final_evidence,
+                                                       demo_step=int(step)))
             if view == "inspector":
                 comparison = payloads[1].comparison_payload(*(int(i) for i in indices))
                 if comparison is None:
@@ -184,6 +201,10 @@ def create_dashboard_app() -> FastAPI:
     @app.get("/inspector", response_class=Response)
     async def console_inspector(request: Request) -> Response:
         return console_view(request, "inspector")
+
+    @app.get("/demo", response_class=Response)
+    async def console_demo(request: Request) -> Response:
+        return console_view(request, "demo")
 
     @app.get("/console/styles.css", response_class=Response)
     async def console_styles() -> Response:

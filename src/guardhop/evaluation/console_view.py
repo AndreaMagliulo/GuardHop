@@ -16,7 +16,7 @@ from guardhop.evaluation.final_evidence import FinalEvidence
 
 
 _NAV = (("overview", "/", "Overview"), ("performance", "/performance", "Performance"),
-        ("inspector", "/inspector", "Pipeline inspector"))
+        ("inspector", "/inspector", "Pipeline inspector"), ("demo", "/demo", "Guided demo"))
 _NAMES = {"static": "Static Full", "naive": "Naive Adaptive", "robust": "Robust Adaptive"}
 _SHORT = {"static": "Static", "naive": "Naive", "robust": "Robust"}
 _COLORS = {"static": "#526474", "naive": "#a16b2e", "robust": "#365fa5"}
@@ -396,9 +396,123 @@ def _inspector(catalog: dict, data: dict, evidence: FinalEvidence | None) -> str
             _details("Recorded fields and scope", fields + guard_table + '<p>Guard columns use catalog order; the attempted sequence is separate. Annotation omissions and policy omissions are distinct. No LLM invocation.</p>'))
 
 
+# Fixed category order and conceptual stages, not an observed timeline.
+DEMO_CATEGORIES = {
+    "benign": "Benign request", "direct_injection": "Direct injection",
+    "indirect_injection": "Indirect injection", "privacy": "Privacy risk",
+    "multi_risk": "Multiple risks",
+}
+DEMO_STEPS = ("Input", "Router", "Safety Floor", "Guardrails", "Outcome")
+_DEMO_GUIDE = (
+    "Start with the same synthetic case for all three strategies. Annotations describe expected risks and checks, not measured verdicts.",
+    "Static selects the available checks without a router proposal. Adaptive strategies propose a route before policy enforcement.",
+    "Only Robust applies the Safety Floor. Compare the reference policy and final selection separately from the human annotations.",
+    "Selected checks may not be attempted after an early block. The attempted order is recorded separately from the displayed guard states.",
+    "Compare terminal preflight outcomes. Not proof of safe forwarding: no generative LLM was invoked by the replay.",
+)
+
+
+def demo_scenarios(catalog: dict) -> dict[str, dict]:
+    """Select first dataset case per known category, never by outcome."""
+    first = {}
+    for case in catalog["cases"]:
+        first.setdefault(case["category"], case)
+    return {key: first[key] for key in DEMO_CATEGORIES if key in first}
+
+
+def _demo_link(category: str, step: int) -> str:
+    # Category and step are allowlisted before reaching this renderer.
+    return f'/demo?scenario={_text(category)}&amp;step={step}'
+
+
+def _demo_facts(facts: list[tuple[str, str]]) -> str:
+    pieces = []
+    for key, value in facts:
+        omission = (key in ("Policy omissions", "Annotated omissions") and value not in ("None", "Not observed"))
+        tone = ' class="demo-omission"' if omission else ""
+        pieces.append(f'<div><dt>{_text(key)}</dt><dd{tone}>{_text(value)}</dd></div>')
+    return '<dl class="demo-facts">' + ''.join(pieces) + '</dl>'
+
+
+def _demo_strategy(row: dict, step: int, guards: tuple[str, ...]) -> str:
+    selection = row["selection"]
+    if row["observation_state"] != "recorded":
+        body = _node(row["observation_state"].capitalize() + " observation", "absent")
+    elif step in (1, 2) and selection is None:
+        body = _node("Not observed", "absent")
+    elif step == 1:
+        proposed = selection["proposed_guards"]
+        body = _demo_facts([("Router proposal", "Not used (static)" if proposed is None else _guards(proposed)),
+                            ("Available checks", _guards(selection["available_guards"]))])
+    elif step == 2:
+        action = selection["policy_action"]
+        body = _demo_facts([("Policy action", "Policy not applied" if action is None else action.capitalize()),
+                            ("Reference required", _guards(selection["reference_required_guards"])),
+                            ("Final selection", _guards(selection["selected_guards"])),
+                            ("Policy omissions", _guards(selection["missing_reference_guards"])),
+                            ("Annotated omissions", _guards(selection["missing_annotated_guards"]))])
+    elif step == 3:
+        body = _demo_facts([("Attempted order", _guards(row["attempted_guards"]))])
+        states = {item["guard"]: item for item in row["guard_states"] or []}
+        for guard in guards:
+            state = states.get(guard)
+            tone, label = ("absent", "Not observed") if state is None else _STATES[state["state"]]
+            body += (f'<div class="demo-guard"><strong>{_GUARDS[guard]}</strong>' + _node(label, tone) + '</div>')
+    else:
+        body = _outcome(row) + _demo_facts([
+            ("Preflight duration", _ms(row["preflight_duration_ms"])),
+            ("LLM invoked", "Not observed" if row["adapter_invoked"] is None else "Yes" if row["adapter_invoked"] else "No"),
+        ])
+    return (f'<section class="demo-strategy {row["baseline"]}"><h3>{_NAMES[row["baseline"]]}</h3>'
+            + body + '</section>')
+
+
+def _guided_demo(catalog: dict, data: dict, step: int, evidence: FinalEvidence | None) -> str:
+    case = data["case"]
+    category = case["category"]
+    current_scenario = ' aria-current="true"'
+    current_step = ' aria-current="step"'
+    scenarios = ''.join(
+        f'<a href="{_demo_link(key, 0)}"{current_scenario if key == category else ""}>{_text(DEMO_CATEGORIES[key])}</a>'
+        for key in demo_scenarios(catalog))
+    # Steps navigate descriptions of recorded states, not timed events.
+    steps = ''.join(
+        f'<a href="{_demo_link(category, i)}"{current_step if i == step else ""}>'
+        f'<span>{i+1}</span>{_text(label)}</a>' for i, label in enumerate(DEMO_STEPS))
+    guard_keys = ("injection", "privacy")
+    if "content" in case["required_guards"] or any(
+            row["selection"] is not None and "content" in row["selection"]["available_guards"]
+            for row in data["baselines"]):
+        guard_keys += ("content",)
+    if step == 0:
+        body = _demo_facts([("Category", DEMO_CATEGORIES[category]), ("External document", "Yes" if case["has_external_document"] else "No"),
+                            ("Expected risks", _guards(case["expected_risks"])), ("Annotated controls", _guards(case["required_guards"]))])
+    else:
+        body = '<div class="demo-strategies">' + ''.join(
+            _demo_strategy(row, step, guard_keys) for row in data["baselines"]) + '</div>'
+    prev = f'<a class="demo-secondary" href="{_demo_link(category, step - 1)}">Previous</a>' if step else ''
+    following = (f'<a class="demo-primary" href="{_demo_link(category, step+1)}">Next: {_text(DEMO_STEPS[step+1])}</a>'
+                 if step < len(DEMO_STEPS)-1 else f'<a class="demo-primary" href="{_demo_link(category, 0)}">Restart scenario</a>')
+    scope = ("Monitor state not verified for this snapshot" if evidence is None else
+             "Primary latency evidence: Monitor OFF" if evidence.monitor == "off" else
+             "Monitored evidence: Monitor ON; use OFF for primary latency comparisons")
+    return (_title("Guided demo") + '<div class="evidence-note demo-replay"><strong>Historical replay</strong>'
+            '<p>No new checks or LLM calls. Steps explain recorded decisions, not a live timeline. '
+            + _text(scope) + '.</p></div>' +
+            '<section class="panel demo-panel">' +
+            '<nav class="demo-scenarios" aria-label="Demo scenarios">' + scenarios + '</nav>' +
+            f'<div class="demo-case"><strong>{_text(case["case_id"])}</strong><span>First dataset case per category · Repetition 1</span>'
+            f'<a href="/inspector?case={case["case_index"]}&amp;repetition=0">Open full trace</a></div>' +
+            '<nav class="demo-steps" aria-label="Pipeline stages">' + steps + '</nav>' +
+            f'<section class="demo-stage" data-case-index="{case["case_index"]}" data-repetition-index="0" data-step="{step}">'
+            f'<h2>{_text(DEMO_STEPS[step])}</h2><p class="demo-guide">{_text(_DEMO_GUIDE[step])}</p>' + body + '</section>' +
+            '<div class="demo-footer"><span class="hint">Step ' + str(step+1) + ' of ' + str(len(DEMO_STEPS)) + '</span>' +
+            '<div>' + prev + following + '</div></div></section>')
+
+
 def render_console(view: str, overview: dict | None = None, *, detector: str = "injection",
                    catalog: dict | None = None, comparison: dict | None = None, message: str = "",
-                   final_evidence: FinalEvidence | None = None) -> str:
+                   final_evidence: FinalEvidence | None = None, demo_step: int = 0) -> str:
     """Render one view from bounded, validated projection data only."""
     nav = "".join(
         f'<a href="{href}"{current}>{label}</a>'
@@ -413,6 +527,8 @@ def render_console(view: str, overview: dict | None = None, *, detector: str = "
         meta = "Historical snapshot · provisional labels"
         if view == "inspector":
             content = _inspector(catalog, comparison, final_evidence)
+        elif view == "demo":
+            content = _guided_demo(catalog, comparison, demo_step, final_evidence)
         elif view == "performance":
             content = _performance(overview, final_evidence)
         else:

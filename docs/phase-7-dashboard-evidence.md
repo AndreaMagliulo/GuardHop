@@ -80,3 +80,36 @@ resource-sidecar ingestion API, nor proof of tamper resistance against a
 concurrent hostile local writer. Keep both database files closed and trusted.
 For an unrelated run the normal historical metrics still work without an
 asserted monitor mode. Use the OFF run above for primary latency comparisons.
+
+## Guided historical demo (P130C)
+
+Open `/demo` in the same local console. The scenario menu uses the first case
+in dataset order for each available category, and repetition 1 (zero-based
+index 0). The fixed menu order is benign, direct injection, indirect
+injection, privacy, multiple risks; categories absent from the dataset are
+not offered. There is no selection by verdict or latency. The final cohort
+contains benign `extension-x01`, indirect injection `extension-x02`, privacy
+`extension-x04`, and multiple risks `extension-x16` as those first cases.
+A benign case can still require Injection when an external document is
+present. Compare human annotations with the independent reference policy
+rather than inferring required checks from the category name.
+
+The five navigable stages explain the same historical slot across Static,
+Naive and Robust: input metadata, router proposal, reference policy and final
+selection, attempted order and recorded guard states, terminal preflight
+outcome. They are explanatory views, not a reconstruction of event times.
+An absent proposal, empty selection, missing or incomplete observation and
+not-attempted guard are distinct. A block can stop later checks. A preflight
+pass (even without omissions) is not proof of safe forwarding. The full
+Inspector remains available for the exact case and repetition.
+
+The demo uses the existing validated metadata-only projection, GET links,
+server-rendered HTML and the Design 02 stylesheet. Raw prompt, external
+document and annotation rationale are not rendered. Only allowlisted category
+and canonical step indices 0 through 4 are accepted; unavailable categories
+never silently fall back. The normal historical configuration, CSP, host
+filtering and immutable SQLite boundary remain unchanged. The demo starts
+no model, guard, benchmark or LLM and writes no historical files. Use the
+verified OFF run above for primary latency evidence. If source evidence is
+unavailable, no fabricated demo is presented. A live demo, if desired,
+requires a separate contract and must not be mixed with historical replay.
