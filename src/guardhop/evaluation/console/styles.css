@@ -343,6 +343,15 @@ main { max-width: 1512px; padding: 30px 36px 36px; margin: auto; }
 .evidence-note p, .comparison-note p { color: var(--muted); font-size: 13px; margin-top: 5px; max-width: 90ch; overflow-wrap: anywhere; }
 .comparison-guide { margin-bottom: var(--gap); }
 .comparison-note { padding: 14px 20px; border-top: 1px solid var(--line); }
+.comparison-guide .comparison-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; padding: 6px 20px; }
+.metric-guide { min-width: 0; max-width: 100%; }
+.metric-guide[open] { flex-basis: 100%; }
+.metric-guide summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; min-height: 44px; padding: 12px 0; }
+.metric-guide summary:hover { text-decoration: underline; }
+.metric-definitions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 8px 0 14px; }
+.metric-definitions p { margin: 0; max-width: none; }
+.metric-definitions strong { display: block; color: var(--ink); margin-bottom: 4px; }
+@media (max-width: 800px) { .metric-definitions { grid-template-columns: 1fr; gap: 12px; } }
 .resource-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px 20px 16px; gap: 16px; }
 .resource-values > div { min-width: 0; }
 @media (max-width: 800px) { .resource-values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

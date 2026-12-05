@@ -30,6 +30,24 @@ def test_incomplete_snapshot_explains_limits(evidence):
         assert "% fewer attempted checks" not in page.text
 
 
+def test_metric_guide_is_collapsed_by_default(evidence):
+    with client() as c:
+        page = c.get("/performance")
+        assert page.status_code == 200
+        marker = '<details class="metric-guide"><summary>How to read these metrics</summary>'
+        assert marker in page.text
+        before, guide = page.text.split(marker, 1)
+        definitions = guide.split("</details>", 1)[0]
+        assert "Complete, comparable observations required for relative workload" in before
+        for text in ("Selected checks are chosen; attempted checks are reached",
+                     "An early block can stop later checks",
+                     "not successful attacks", "p50 is the median",
+                     "p95 is the 95th percentile of preflight latency",
+                     "Lower latency alone is not evidence of safer routing"):
+            assert text in definitions
+        assert "<script" not in page.text
+
+
 @pytest.fixture
 def archived_pair(local_root, dataset, monkeypatch):
     from guardhop.evaluation import final_evidence as final

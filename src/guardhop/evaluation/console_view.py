@@ -255,10 +255,12 @@ def _comparison_guide(data: dict) -> str:
     else:
         message = f'Robust and Static attempt the same number of checks ({static}).'
     note = ('<div class="comparison-note"><strong>' + _text(message) + '</strong>'
-            '<p>Selected checks are chosen; attempted checks are reached. An early block can stop later checks. '
-            'Policy omissions count trials missing at least one required control, not successful attacks. '
-            'p50 is the median; p95 is the 95th percentile of preflight latency. '
-            'Lower latency alone is not evidence of safer routing.</p></div>')
+            '<details class="metric-guide"><summary>How to read these metrics</summary>'
+            '<div class="metric-definitions">'
+            '<p><strong>Checks</strong>Selected checks are chosen; attempted checks are reached. An early block can stop later checks.</p>'
+            '<p><strong>Policy omissions</strong>Policy omissions count trials missing at least one required control, not successful attacks.</p>'
+            '<p><strong>Latency</strong>p50 is the median; p95 is the 95th percentile of preflight latency. '
+            'Lower latency alone is not evidence of safer routing.</p></div></details></div>')
     return _panel("Compare strategies", table + note, "Recorded counts and eligible rates", "comparison-guide")
 
 
