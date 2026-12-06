@@ -1,6 +1,6 @@
-"""Shared Pydantic schemas for route simulation and future runtime components.
+"""Shared data models for the routing simulator and security pipeline.
 
-The /simulate endpoint does not execute security controls or invoke an LLM.
+The /simulate endpoint plans routes only. It never runs guards or calls an LLM.
 """
 
 from __future__ import annotations

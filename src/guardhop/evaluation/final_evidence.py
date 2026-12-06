@@ -54,7 +54,7 @@ class FinalEvidence:
 
 def _read_pinned(root: Path, relative: Path, size: int, digest: str) -> bytes:
     current = root
-    # The caller supplies only fixed repository-relative evidence paths.
+    # Read only fixed evidence paths and reject symbolic links.
     for part in relative.parts:
         current = current / part
         if current.is_symlink():
@@ -136,6 +136,7 @@ def load_final_evidence(database: str, run: dict) -> FinalEvidence | None:
         _database(root, pin)
     except (OSError, ValueError):
         return None
+    # Missing companion evidence means unavailable resources, not zero usage.
     resources = None
     try:
         _database(root, _ON if pin == _OFF else _OFF)

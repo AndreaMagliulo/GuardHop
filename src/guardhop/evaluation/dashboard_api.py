@@ -1,9 +1,8 @@
-"""Opt-in, local-only HTTP transport for one historical comparison snapshot.
+"""Local HTTP API for one historical experiment.
 
-This factory is separate from the protected gateway. No import or request
-starts a detector, LLM or evaluation run. The operator configures a closed,
-trusted local database and a run UUID before starting the server; clients
-cannot select sources. There is no authentication or public deployment.
+The operator selects a trusted, closed database and a run ID before startup.
+Clients cannot choose data sources. This app never runs guards or an LLM.
+It has no authentication and is not intended for public deployment.
 """
 
 from __future__ import annotations
@@ -44,8 +43,8 @@ def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector
     binding = snapshot.manifest.dataset_binding
     if binding is None or binding.dataset_id not in _DATASET_FILES:
         raise ValueError("Unsupported dashboard dataset binding")
-    # The validated run selects a fixed repository file, never a caller path.
-    # Both projections independently verify the complete manifest binding.
+    # Use the dataset linked to the saved run, not a path supplied by a client.
+    # Both views check that the dataset matches the run.
     dataset = load_labeled_dataset(_DATASET_FILES[binding.dataset_id])
     projection = build_dashboard_read_model(snapshot, dataset)
     overview = json.dumps(projection.to_payload(), allow_nan=False, separators=(",", ":")).encode("utf-8")
@@ -72,9 +71,8 @@ def create_dashboard_app() -> FastAPI:
             try:
                 payloads = _load_payloads(database, run_id)
             except Exception:
-                # This explicit transport boundary never serializes exceptions
-                # or validation input (which may contain private local data).
-                # No silent fallback, retry or change to the source files.
+                # Do not expose local paths or input in error responses.
+                # Keep the source files unchanged and report missing evidence.
                 pass
             if payloads is not None:
                 final_evidence = load_final_evidence(database, json.loads(payloads[0])["run"])
@@ -116,8 +114,7 @@ def create_dashboard_app() -> FastAPI:
         error = source_error(request)
         if error is not None:
             return error
-        # Canonical ASCII indices only, bounded before conversion. Do not let
-        # request validation echo a caller's arbitrary text in error JSON.
+        # Check numeric indices before conversion. Never echo invalid client input.
         if not all(re.fullmatch(r"0|[1-9][0-9]{0,4}", value)
                    for value in (case_index, repetition_index)):
             return JSONResponse({"detail": "dashboard_index_invalid"}, status_code=400)
@@ -126,7 +123,7 @@ def create_dashboard_app() -> FastAPI:
             return JSONResponse({"detail": "dashboard_slot_not_found"}, status_code=404)
         return Response(payload, media_type="application/json")
 
-    # Only HTML views and one fixed stylesheet; no script or generic file mount.
+    # Serve only the HTML pages and the fixed stylesheet, not arbitrary files.
     def console_response(body: str | bytes, media_type: str = "text/html", code: int = 200) -> Response:
         return Response(body, media_type=media_type, status_code=code, headers={
             "Content-Security-Policy": (
@@ -139,8 +136,8 @@ def create_dashboard_app() -> FastAPI:
         })
 
     def console_view(request: Request, view: str) -> Response:
-        # GET parameters affect only presentation. Do not echo arbitrary text,
-        # allow duplicate values, or accept any source/strategy selector.
+        # Query parameters change the view, not the saved experiment.
+        # Reject unknown or repeated parameters and do not echo user input.
         allowed = {"overview": {"detector"}, "performance": set(),
                    "inspector": {"case", "repetition"}, "demo": {"scenario", "step"}}[view]
         if len(request.scope.get("query_string", b"")) > 256:
@@ -187,7 +184,7 @@ def create_dashboard_app() -> FastAPI:
                                                        comparison=json.loads(comparison), final_evidence=final_evidence))
             return console_response(render_console(view, data, detector=detector, final_evidence=final_evidence))
         except Exception:
-            # Presentation failure must not display partially rendered or raw data.
+            # Do not show raw data or an incomplete page if rendering fails.
             return console_response(render_console(view, message="Historical evidence unavailable"), code=503)
 
     @app.get("/", response_class=Response)

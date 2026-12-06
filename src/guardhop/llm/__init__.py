@@ -1,1 +1,1 @@
-"""Adapters for final text generation; not yet implemented."""
+"""Adapters for text generation with explicitly configured providers."""

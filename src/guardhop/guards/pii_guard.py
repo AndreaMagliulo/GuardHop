@@ -1,1 +1,1 @@
-"""PII/secrets guard: implementation pending; use only synthetic test data."""
+"""Placeholder module. See guards.privacy for the implemented pattern-based privacy guard."""

@@ -1,4 +1,4 @@
-"""Risk profiler: planned for a separate feature branch.
+"""Placeholder module. See router.risk_profiler for the implemented routing hints.
 
-No classifier, calibrated confidence or risk detection is implemented here yet.
+Those hints are not a validated security detector.
 """

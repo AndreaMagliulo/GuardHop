@@ -1,6 +1,6 @@
-"""Proposed shared interface for Ollama and Gemini adapters.
+"""Shared interface for the Ollama and Gemini adapters.
 
-The initial simulation does not invoke either provider.
+The routing simulator never calls either provider.
 """
 
 from typing import Protocol
