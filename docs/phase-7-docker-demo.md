@@ -1,9 +1,14 @@
 # Phase 7 - Run the historical console with Docker
 
-The existing `Dockerfile` and `compose.yaml` remain the gateway configuration.
-Use the independent `compose.demo.yaml` for the historical dashboard, not for
-live protection. It reuses the non-root image and serves the same four views
-and APIs, without running a detector or an LLM. No provider key is needed.
+GuardHop has two separate Docker launch options:
+
+- `compose.yaml` starts the default gateway (route simulation and mock chat).
+  It works without the historical evidence.
+- `compose.demo.yaml` starts the historical console. It shows recorded
+  results in four views and never runs a detector or an LLM.
+
+Both use the existing non-root image. The console needs no provider key,
+but it does need the approved local evidence described below.
 
 ## Requirements and local inputs
 
@@ -16,9 +21,14 @@ run directories under `local-results/measurements/phase6/`:
 Keep `audit.sqlite3`, `summary.json` and `resources.json` for each run. Restore
 only approved copies from the verified P127B evidence archive if required.
 Do not overwrite or modify the original experiment. Keep these files outside
-Git and do not distribute them without the group's approval. The reviewed
-synthetic dataset JSON is already tracked in the repository. No model files
-or reviewer forms are needed.
+Git and do not distribute them without the group's approval. A fresh clone
+alone cannot start the historical console. If you have no approved evidence,
+use the gateway quick start in the [README](../README.md) instead.
+
+The reviewed synthetic dataset JSON is already tracked in the repository.
+No model files or reviewer forms are needed. Check the original archive
+against the SHA-256 in the [dashboard guide](phase-7-dashboard-evidence.md)
+before restoring it.
 
 ## Start and stop
 
@@ -53,7 +63,19 @@ Only the dataset file and the two closed run directories are bind-mounted,
 read-only, without creating missing host paths. Do not mount the entire
 repository or expose the Docker socket. Keep source files quiescent during use.
 
-Builds may fetch Python packages and the base image. Existing dependency
+## Before a presentation
+
+1. Check that the service is healthy with the `ps` command above.
+2. Open Performance and check that OFF latency and the separate ON resource
+   panel are available. The healthcheck alone does not verify the ON files.
+3. Open Guided Demo and select a recorded scenario. Stop if evidence is
+   missing or invalid; never replace it with invented data.
+
+## Build limits
+
+The console was tested with Docker on Apple Silicon. Windows and AMD64
+console builds have not been validated. Builds may fetch Python packages
+and the base image. Existing dependency
 ranges and the moving Python 3.12-slim tag are unchanged: this provides a
 repeatable launch procedure, not a byte-identical locked build. It does not
 establish portability to an untested OS/architecture. The gateway CI remains
