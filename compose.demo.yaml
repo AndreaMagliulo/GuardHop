@@ -1,0 +1,49 @@
+# Local-only historical console; independent of the protected gateway.
+services:
+  console:
+    build: .
+    working_dir: /app
+    command: ["uvicorn", "guardhop.evaluation.dashboard_api:create_dashboard_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      GUARDHOP_DASHBOARD_RUN_ID: fe67734a-045a-4571-876c-6e6bffd0495c
+      GUARDHOP_DASHBOARD_DB: local-results/measurements/phase6/fe67734a-045a-4571-876c-6e6bffd0495c/audit.sqlite3
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    volumes:
+      - type: bind
+        source: ./data/phase6/routing_reviewed_extension_v1.json
+        target: /app/data/phase6/routing_reviewed_extension_v1.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local-results/measurements/phase6/fe67734a-045a-4571-876c-6e6bffd0495c
+        target: /app/local-results/measurements/phase6/fe67734a-045a-4571-876c-6e6bffd0495c
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./local-results/measurements/phase6/87d0cb2b-4a98-4093-9696-e4786296b661
+        target: /app/local-results/measurements/phase6/87d0cb2b-4a98-4093-9696-e4786296b661
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, urllib.request;
+          r = json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8001/api/v1/dashboard/overview', timeout=3))['run'];
+          raise SystemExit(0 if r['run_id'] == 'fe67734a-045a-4571-876c-6e6bffd0495c' and r['recorded_count'] == 774 and r['snapshot_complete'] is True else 1)
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
