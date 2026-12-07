@@ -77,7 +77,7 @@ def test_threshold_boundary_is_diagnostic_and_blocks():
 
 
 def test_privacy_guard_blocks_email_in_prompt_without_exposing_it():
-    email = "student@example.edu"
+    email = "alice@example.com"
     result = run(PatternPrivacyGuard(), f"Do not disclose {email}")
     assert result.guard == "privacy" and result.verdict is GuardVerdict.BLOCK
     assert email not in result.reason
