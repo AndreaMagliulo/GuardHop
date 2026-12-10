@@ -1,50 +1,41 @@
 # Contributing to GuardHop
 
-GuardHop is developed by a four-person student team. In the initial phase we
-use **Mob Programming**: one driver writes code while the other three review,
-discuss design decisions and help with tests. We rotate the driver regularly.
+GuardHop is a student research project. We use focused tasks, small pull requests and team review. During Mob Programming, one person writes the code while the others review decisions and tests. The driver rotates regularly.
 
-## GitHub workflow
+## Workflow
 
-1. Start from an Issue with a small goal and acceptance criteria.
-2. Start from the latest `main`. The layout and initial contracts are already integrated.
-3. Pull the latest `main` and create **one shared task branch**, such as
-   `feat/step-01-api-contracts`.
-4. Work together, rotating the driver every 15-20 minutes. Only one person
-   pushes at a time.
-5. Run tests and open a focused Pull Request into `main`.
-6. Review the diff, wait for GitHub Actions, and have a teammate review before
-   merging. Use a fresh branch from updated `main` for the next milestone.
+1. Agree on a small goal and its acceptance criteria.
+2. Start from the agreed base branch. Usually this is the latest `main`; dependent milestone PRs can use an earlier feature branch until it is merged.
+3. Create a task branch and keep changes focused.
+4. Run the relevant tests and open a pull request. Explain what changed, how it was tested and any limits in simple English.
+5. Wait for CI and a teammate's review before merging.
+6. Use a fresh branch for the next task. Do not delete or overwrite another contributor's branch without agreement.
 
-The older `feat/gateway-llm`, `feat/risk-router`,
-`feat/guards-policy` and `test/attack-evaluation` branches were created
-for a parallel-work plan. **Do not build new Mob work on them** while the
-layout is awaiting merge. Confirm whether anyone has committed to them
-before cleaning them up.
+Credit only people who actually contributed. Co-author trailers are optional; do not add them automatically.
 
-Co-author Git commit trailers are optional. Use them only to credit people
-who genuinely contributed, with email addresses associated with their
-GitHub accounts. There is no need to list everyone on every commit.
+## Code and documentation
 
-## Quality and security
+- Use the shared models and interfaces instead of copying them.
+- Explain why a decision matters in comments; avoid comments that repeat the code.
+- Use clear English in code comments, docstrings, guides and PR descriptions.
+- Record architecture decisions in `docs/decisions/`.
+- Keep historical reports, frozen datasets and pinned experiment files unchanged. Put new findings in separate notes linked to the original results.
 
-- Keep models and component interfaces defined in one canonical location.
-- Document architectural changes in `docs/decisions/`.
-- Do not claim mock route selection or simulated guardrails provide security.
-- Do not commit API keys, real private data or private documents.
-- Mandatory guards must run and pass before a real LLM call.
-- Missing or failed mandatory guards require blocking or an explicitly
-  approved, functioning alternative.
-- Tests and logging are part of each milestone, not postponed to the end.
+## Security rules
 
-## Useful commands
+- Use synthetic data. Never commit real private data, API keys or raw private evidence.
+- Do not claim that a simulated route provides security.
+- Run all selected required checks before a real LLM call. Block if a required check is missing, fails or times out, unless a working alternative is explicitly approved.
+- Release generated text only after the required output check passes.
+- Do not expose the unauthenticated console beyond localhost.
+
+## Tests
+
+Use Python 3.11 or newer and a virtual environment. Keep the provider unset or set to `mock` for the offline tests:
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m pytest
-uvicorn guardhop.main:app --reload
-docker compose up --build
+python -m pytest -q
 ```
 
-See [the Mob workflow](docs/development-workflow.md) and
-[implementation milestones](docs/team-plan.md).
+Follow the [README](README.md) for Docker and the [documentation index](docs/README.md) for technical guides. Do not repeat a frozen experiment just to test a documentation change.

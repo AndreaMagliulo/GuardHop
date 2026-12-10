@@ -12,8 +12,8 @@ from guardhop.safety_floor.route_validator import enforce_required_guards
 
 
 def _required_for_simulation(has_external_document: bool) -> set[GuardName]:
-    # Validate even if this request has no external document: a broken policy
-    # must never be treated as an empty set of mandatory requirements.
+    # Always validate the policy, even when no document is present.
+    # An invalid policy is not the same as having no required checks.
     policy = load_policies()
     if not has_external_document:
         return set()

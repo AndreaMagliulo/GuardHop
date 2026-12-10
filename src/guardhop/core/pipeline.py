@@ -1,8 +1,7 @@
-"""Request orchestration.
+"""Coordinate the router, policy, guards and optional LLM.
 
-The public /simulate route remains a planning demo. run_guarded_request is
-an *internal* harness to verify policy/guard/LLM ordering with injected
-components; no production guard or LLM provider is configured by default.
+The simulator only plans routes. The guarded pipeline uses explicitly supplied
+components; the default gateway does not load a model.
 """
 
 from __future__ import annotations
@@ -53,10 +52,8 @@ async def run_guarded_request(
     Only a trusted application may build context. Never map arbitrary caller
     fields to TrustedContext without defining a trusted provenance boundary.
     """
-    # A trusted acquisition boundary must assign source metadata. A mismatch
-    # between that assertion and the request's document field is an integration
-    # error, never an authorization to skip a mandatory injection guard.
-    # This consistency check cannot authenticate provenance by itself.
+    # Block if the server context and the request disagree about document presence.
+    # This check cannot prove where the document came from.
     if context.has_external_document != (content.external_document is not None):
         return PipelineOutcome(status="blocked", reason="trusted_context_content_mismatch")
 
@@ -65,6 +62,7 @@ async def run_guarded_request(
     except Exception:
         return PipelineOutcome(status="blocked", reason="router_error")
 
+    # The router suggests checks; the policy makes the final decision.
     try:
         policy = ConfiguredPolicyEngine(executor.available_guards)
         decision = await policy.decide(proposal, context)
@@ -86,6 +84,7 @@ async def run_guarded_request(
             guard_results=result.results,
         )
 
+    # Preflight ends here, without calling a model.
     if llm is None:
         return PipelineOutcome(
             status="ready_for_model", reason="guard_execution_passed_no_model",
@@ -94,6 +93,7 @@ async def run_guarded_request(
             guard_results=result.results,
         )
 
+    # Do not generate text if the required output checker is missing.
     if output_checker is None:
         return PipelineOutcome(
             status="blocked", reason="output_checker_not_configured",
@@ -133,6 +133,7 @@ async def run_guarded_request(
             guard_results=result.results, llm_called=True,
         )
 
+    # Release the model response only if the output check passes.
     try:
         verdict = await asyncio.wait_for(output_checker.check(output), timeout=5.0)
     except TimeoutError:

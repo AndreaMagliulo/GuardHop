@@ -30,7 +30,7 @@ async def lifespan(application: FastAPI):
         yield
         return
     key = os.environ.get("GEMINI_API_KEY") if provider == "gemini" else None
-    # Initialization is deliberately completed before accepting traffic.
+    # Finish startup before accepting requests.
     with open_managed_runtime(provider, gemini_api_key=key) as runtime:
         application.state.security_runtime = runtime
         try:
@@ -58,6 +58,7 @@ app = FastAPI(
 
 @app.exception_handler(RequestValidationError)
 async def sanitized_request_validation(request: Request, exc: RequestValidationError):
+    # Keep request content out of validation errors on protected endpoints.
     if request.url.path in {"/v1/chat", "/v1/security/preflight"}:
         return JSONResponse(
             status_code=422, content={"detail": "invalid_request"},
@@ -72,7 +73,7 @@ def health(request: Request) -> dict[str, str]:
     if isinstance(runtime, ManagedSecurityRuntime):
         if not runtime.is_ready:
             raise HTTPException(status_code=503, detail="security_runtime_unavailable")
-        # Readiness is for the worker, not a successful provider inference.
+        # A ready worker does not prove that the LLM can answer.
         return {"status": "ok", "mode": "protected", "provider": runtime.provider}
     if runtime is not None or os.environ.get("GUARDHOP_PROVIDER", "mock") != "mock":
         raise HTTPException(status_code=503, detail="security_runtime_unavailable")
@@ -130,7 +131,7 @@ async def chat(payload: ChatRequest, request: Request, response: Response) -> Ch
     ):
         raise _chat_failure()
     try:
-        # Reject malformed Unicode rather than leaking it through serialization errors.
+        # Reject invalid Unicode before sending the response.
         outcome.model_output.encode("utf-8")
         return ProtectedChatResponse(
             request_id=uuid4(), message=outcome.model_output,

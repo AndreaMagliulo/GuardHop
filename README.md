@@ -2,85 +2,64 @@
 
 **An experimental security gateway for LLM applications.**
 
-Software Architecture and Pattern Design (SAPD) · Politecnico di Bari · A.Y. 2026/27
+Software Architecture and Pattern Design (SAPD) | Politecnico di Bari | A.Y. 2026/27
 
----
+GuardHop studies how a gateway can choose security checks for an LLM request without letting the router skip required checks. It is a university research prototype, not a production security product.
 
-## The idea
+## How it works
 
-We are exploring a simple problem: if a system decides which security checks to run for each LLM request, **what happens when someone tries to fool that decision?**
-
-GuardHop is a small gateway designed to test this. Rather than building another security classifier, we want to study how different checks can be selected, combined and enforced without letting the router bypass rules that should always apply.
-
-The evaluation compares three approaches:
-
-| Approach | How it works |
-| --- | --- |
-| **Static** | Always selects all available checks. |
-| **Naive adaptive** | Uses the checks suggested by the router. |
-| **Robust adaptive** | Validates the router's suggestion against mandatory security rules. |
-
-The goal is to understand the trade-off between **security, flexibility and overhead**.
-
-## How it's organized
-
-The opt-in protected request flow looks like this:
+GuardHop is a modular Python application built with FastAPI. It separates the router, the policy, the security checks and the LLM adapters.
 
 ```text
-Request
-   |
-   v
-Gateway -> Risk profiler / Router
-   |
-   v
-Policy engine (validates the proposed route)
-   |
-   v
-Selected security checks
-   |
-   v
-LLM -> Output check -> Response
+Request -> Router -> Safety Floor -> Input checks
+                                        |
+                              Only if allowed
+                                        v
+                                LLM -> Output check -> Response
 ```
 
-The router can suggest which checks to use, but the policy engine has the final say. For example, if a document comes from an external source, the gateway can require an injection check even when the router does not select it.
+The router suggests checks. The Safety Floor validates the suggestion against the server's security rules. A failed or missing required check blocks the request. This flow applies to the explicitly configured protected runtime, not the default simulator.
 
-We are starting with a **modular FastAPI application**, not a collection of separate microservices. That keeps the first version easy to run and test while we agree on the interfaces.
+The experiment compares three strategies:
 
-## Current status
+| Strategy | How it works |
+| --- | --- |
+| Static Full | Select all available checks. |
+| Naive Adaptive | Follow the router's suggestion. |
+| Robust Adaptive | Check the suggestion against the required security rules. |
 
-**Academic prototype: simulation by default, opt-in protected runtime, input-only evaluation and a historical demonstration console.**
+## Try the gateway
 
-- `POST /simulate` compares routing plans (`static`, `naive`, `robust`); it never executes guards or invokes a model.
-- `POST /v1/chat` returns a labeled mock response by default. With an explicitly configured managed runtime, it uses the heuristic router, server-side policy, registered input guards, one LLM adapter and mandatory output checking before releasing a candidate.
-- `POST /v1/security/preflight` runs input checks only when a security runtime is configured; it never calls the LLM.
+The default gateway works without an API key, model download or measurement database. It plans routes and returns mock responses. It does not execute real guards or call an LLM in this mode.
 
-The opt-in runtime registers Wolf ONNX for injection and a pattern-based privacy guard. The `content` guard is not installed: a route requiring it is blocked. Document presence is derived server-side, but actual provenance is not authenticated. The detector threshold and limited privacy/output patterns have not been independently validated. This is not production security or a publicly deployable gateway.
+Use a checkout that includes the implementation described here. While the repository is private, access requires permission.
 
-Qwen3 via local Ollama is the primary backend for opt-in generation; Gemini is an explicitly configured alternative, not an automatic fallback. See the [protected runtime guide](docs/phase-5-protected-runtime.md) for configuration, smoke tests, evidence and limits.
+### With Docker
 
-The Phase 6 input-only comparison used real Injection and Privacy guards on a separately reviewed synthetic cohort: 43 cases, three strategies and six repetitions in each of two passes (774 slots per pass). The Phase 7 console reads the historical observations without executing a detector or an LLM. These are implemented milestones, not a declaration that all review, CI and integration gates have been closed.
-
-## Run it locally
-
-You will need **Python 3.11+** and a checkout containing the relevant implementation. The gateway and historical console are separate entrypoints; the default gateway does not require the evaluation databases.
+Clone the repository, open its root directory and start Docker:
 
 ```bash
 git clone https://github.com/AndreaMagliulo/guardhop.git
 cd guardhop
-
-python -m pip install -e ".[dev]"
-env -u GUARDHOP_PROVIDER -u GEMINI_API_KEY uvicorn guardhop.main:app --host 127.0.0.1 --port 8000
+docker compose up --build -d
 ```
 
-The interactive API is available at **http://127.0.0.1:8000/docs**.
+Open <http://127.0.0.1:8000/docs> to try the API. Stop the gateway with `docker compose down`.
 
-You can also start the default simulation/mock configuration with Docker:
+### With Python
+
+Use Python 3.11 or newer in a virtual environment. From the repository root, run:
 
 ```bash
-docker compose up --build
+python -m pip install -e ".[dev]"
+python -m uvicorn guardhop.main:app --host 127.0.0.1 --port 8000
 ```
 
-Try the `POST /simulate` endpoint with this example:
+For this default mock launch, make sure `GUARDHOP_PROVIDER` is unset or set to `mock`. Do not load provider credentials. Stop the server with Ctrl+C.
+
+### Compare routing plans
+
+Send this JSON to `POST /simulate` in the API docs:
 
 ```json
 {
@@ -90,118 +69,65 @@ Try the `POST /simulate` endpoint with this example:
 }
 ```
 
-Change `mode` to `naive` or `static` and compare the proposed and selected checks. This shows routing decisions only, not whether an attack was blocked.
+Try `static`, `naive` and `robust`. Compare the proposed and selected checks. These are routing plans, not proof that an attack was blocked.
 
-The policy configuration is versioned in
-[`security_policies.yaml`](src/guardhop/safety_floor/security_policies.yaml).
-Both the simulator and the internal policy engine read and validate this file.
-Invalid configuration raises an error rather than silently disabling requirements;
-in the simulator, this still does **not** mean that any guardrail is executed.
+## Experimental results
 
-In the default configuration, `POST /v1/chat` is a **mock**:
+The final input-only experiment used real injection and privacy guards on 43 reviewed synthetic cases, with three strategies and six repetitions in each of two passes. It recorded 1,548 trial slots.
 
-```bash
-curl -s -X POST http://127.0.0.1:8000/v1/chat \
-  -H "Content-Type: application/json" \
-  -d '{"prompt":"Summarize a short note"}'
-```
+| Result from the monitor-free pass | Static | Naive | Robust |
+| --- | ---: | ---: | ---: |
+| Checks attempted | 390 | 114 | 240 |
+| Trials missing a required policy check (of 174 eligible trials) | 0 | 174 | 0 |
+| Preflight p50 (ms) | 10.68 | 0.36 | 10.10 |
+| Preflight p95 (ms) | 20.37 | 0.88 | 18.56 |
 
-It returns a request ID and explicit `mock` status. It does not execute
-security checks, determine trusted document provenance or call a language model.
+Robust attempted 38.46% fewer checks than Static. Its preflight latency was 5.40% lower at p50 and 8.89% lower at p95. Naive was faster but missed required checks. A policy omission is not proof of a successful attack.
 
-To run the offline tests (without selecting a provider):
+These results describe the reviewed cohort, not an independent holdout or end-to-end LLM evaluation. CPU and memory were measured in a separate monitored pass for the whole workload, not for individual strategies.
 
-```bash
-env -u GUARDHOP_PROVIDER -u GEMINI_API_KEY python -m pytest -q
-```
+Read the [evaluation protocol](docs/phase-6-final-evaluation-protocol.md) and [full results](docs/phase-6-reviewed-cohort-results.md) for the method, exact values and limits.
 
-For opt-in local generation, first follow the [protected runtime guide](docs/phase-5-protected-runtime.md). Use synthetic data and a loopback-only listener. The real HTTP smoke is a separate, explicit command; the default Docker/CI smoke does not run Wolf or a real LLM.
+## Historical dashboard and guided demo
 
-## Evaluation and historical console
+The console has four views: Overview, Performance, Pipeline Inspector and Guided Demo. It reads recorded experiments; it does not run new guards or call an LLM.
 
-The [evaluation protocol](docs/phase-6-final-evaluation-protocol.md) and
-[reviewed-cohort results](docs/phase-6-reviewed-cohort-results.md) describe the
-frozen dataset, real input-only experiment, metrics and limitations. On this
-cohort, Robust attempted 38.46% fewer checks than Static. Policy omissions
-were 174/174 eligible Naive slots and 0/174 Robust slots. The primary OFF
-pass also showed lower Robust preflight p50/p95 than Static. These are
-**descriptive results**, not independent holdout or end-to-end LLM safety
-claims. The ON pass measures whole-run CPU/RSS; it does not establish
-per-strategy resource savings.
+**The historical demo needs approved copies of the original evidence files.** They are not included in Git or the Docker image. A fresh clone alone can run the gateway, but not this historical demo. Follow the [Docker demo guide](docs/phase-7-docker-demo.md) before starting it.
 
-The separate historical console has four views: Overview, Performance,
-Pipeline Inspector and Guided Demo. It replays recorded cases and decisions,
-not live security checks. The [dashboard guide](docs/phase-7-dashboard-evidence.md)
-explains the evidence, local Python launch and reading of the metrics.
-
-For Docker, follow the [historical console guide](docs/phase-7-docker-demo.md)
-first. It requires the approved, verified P127B evidence files in the exact
-local directories described there. They are intentionally not in Git or the
-Docker image. Keep the databases closed; use the approved archive and verify
-its checksum rather than generating replacement data. With those inputs in
-place, a free loopback port 8001 and Docker running:
+With the evidence in place and Docker running:
 
 ```bash
 docker compose -p guardhop-phase7-demo -f compose.demo.yaml up --build --wait
 ```
 
-Open <http://127.0.0.1:8001/demo>. Stop the console with:
+Open <http://127.0.0.1:8001/demo>. Stop it with `docker compose -p guardhop-phase7-demo -f compose.demo.yaml down`.
+
+No provider API key is needed. The console is local-only and reads the evidence through read-only mounts. Its Docker launch was tested on Apple Silicon. See the [dashboard guide](docs/phase-7-dashboard-evidence.md) for the Python launch and data checks.
+
+## Protected runtime and limits
+
+The optional protected runtime uses Wolf ONNX for injection checks, a pattern-based privacy guard, an LLM adapter and a limited pattern-based output checker. Qwen3 through Ollama is the primary generation backend; Gemini is an explicitly selected alternative, not a fallback. Follow the [runtime guide](docs/phase-5-protected-runtime.md) before enabling a provider.
+
+- `/simulate` only plans routes. `/v1/chat` is mock by default; `/v1/security/preflight` runs input checks only with a configured security runtime.
+- The content guard is not installed. If a route requires it, the request is blocked.
+- The server checks whether a document is present; it does not authenticate where the document came from.
+- The detector threshold and privacy/output patterns have not been independently validated.
+- The default Docker and CI smoke tests do not run a real LLM or the Wolf detector. The protected runtime and console are not intended for public deployment.
+
+The [documentation index](docs/README.md) explains the architecture, evaluation and historical development records. Review and integration of the final milestones are separate from implementation.
+
+## Tests and contributions
+
+Use the default mock configuration and run the offline suite:
 
 ```bash
-docker compose -p guardhop-phase7-demo -f compose.demo.yaml down
+python -m pytest -q
 ```
 
-The console is local-only, with read-only evidence mounts; no provider API
-key is required. The healthcheck confirms the configured complete OFF snapshot,
-not the availability of every resource artifact. Before a presentation, also
-check that Performance shows verified Monitor OFF latency and the separate ON
-resource panel. Missing resource evidence is not zero CPU or RAM. Builds use
-existing dependency ranges; the launch was validated on Apple Silicon, not
-established as a byte-identical build on all platforms.
+GitHub Actions checks Python 3.11, Python 3.12 and the default Docker gateway. See [Contributing](CONTRIBUTING.md) for the workflow and security rules.
 
-## Project structure
+## Team
 
-```text
-src/guardhop/
-  main.py             FastAPI entrypoint
-  runtime.py          Opt-in managed runtime and provider configuration
-  core/               Typed contracts, simulation, guarded orchestration
-  router/             Risk assessment and route proposal
-  safety_floor/       Policy rules and route validation
-  guards/             Executor, isolated Wolf and pattern privacy guard
-  llm/                LLMClient contract, Ollama and Gemini adapters
-  output_check/       Mandatory output checker contract and pattern checks
-  evaluation/         Datasets, strategies, benchmark, audit, metrics and historical console
-tests/                Automated tests
-docs/                 Architecture and team workflow
-```
+GuardHop is a collaborative SAPD project developed by [AndreaMagliulo](https://github.com/AndreaMagliulo), [ale-L1](https://github.com/ale-L1), [Lara848](https://github.com/Lara848) and [giovannig003](https://github.com/giovannig003). The team contributed to design, development and review, including the review of synthetic evaluation cases and pairs.
 
-See [the Phase 5 architecture snapshot](docs/architecture.md), [internal guard-execution harness](docs/guard-execution-harness.md), [Fase 2 laboratory](docs/phase-2-learning-lab.md), [development workflow](docs/development-workflow.md) and [related work](docs/related-work.md). Tasks are tracked in [GitHub Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first pull request.
-
-## Team and contributors
-
-GuardHop is a collaborative SAPD project developed by:
-
-- [AndreaMagliulo](https://github.com/AndreaMagliulo)
-- [ale-L1](https://github.com/ale-L1)
-- [Lara848](https://github.com/Lara848)
-- [giovannig003](https://github.com/giovannig003)
-
-The team contributed through collaborative design, development and review
-activities, including the review of synthetic evaluation cases and pairs.
-
-## Team workflow
-
-We use short task branches, pull requests and Mob Programming sessions.
-The [team workflow](docs/development-workflow.md) explains how we work, and the
-[maintainer guide](docs/maintainer-guide.md) describes the initial coordination.
-
-## Next steps
-
-- Agree the scoped preflight conclusion with the team and complete the code review, GitHub Actions and teammate PR review before integration.
-- Prepare the final report and presentation using the audited evidence and the local historical demo.
-- A separate end-to-end generative comparison, independent holdout evaluation, detector calibration, authenticated document provenance and production hardening remain outside the demonstrated evaluation scope.
-
----
-
-*University research prototype. Please use synthetic test data, and never commit API keys or private information.*
+Please use synthetic test data. Never commit API keys, personal information or private evidence.

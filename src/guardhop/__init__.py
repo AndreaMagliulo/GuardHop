@@ -1,1 +1,1 @@
-"""GuardHop: initial academic routing prototype (simulation only)."""
+"""GuardHop: an academic security gateway and evaluation prototype."""

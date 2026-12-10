@@ -1,7 +1,6 @@
-"""Future runtime settings.
+"""Legacy backend setting helper. The managed gateway uses GUARDHOP_PROVIDER.
 
-The routing simulator needs no credentials. Keep tokens out of source code.
-Environment variables will be wired to the actual provider adapters later.
+Keep credentials out of source code.
 """
 
 import os

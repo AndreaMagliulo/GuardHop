@@ -1,1 +1,1 @@
-"""Prompt-injection guard: implementation pending model selection and testing."""
+"""Placeholder module. See guards.wolf and guards.isolated_wolf for the implemented injection guard."""

@@ -1,1 +1,1 @@
-"""Planned security detectors; no detectors are wired to /simulate."""
+"""Input security checks. The simulator never runs these checks."""

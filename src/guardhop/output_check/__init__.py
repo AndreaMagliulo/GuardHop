@@ -1,1 +1,1 @@
-"""Response checks: planned, not implemented."""
+"""Output checking contracts and the limited pattern-based checker."""

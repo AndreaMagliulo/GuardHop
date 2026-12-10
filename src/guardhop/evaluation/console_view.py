@@ -1,8 +1,7 @@
-"""Pure HTML presentation of already-validated historical projections.
+"""Render validated historical results as HTML.
 
-No source selection, metric recalculation, I/O to an experiment, or execution.
-Only fixed template markup is trusted; all dynamic text goes through escape.
-The charts encode the existing values and never substitute zeros for nulls.
+This module does not choose data sources, recalculate metrics or run an experiment.
+Escape dynamic text and show missing values as unavailable, not zero.
 """
 
 from __future__ import annotations
@@ -115,7 +114,7 @@ def _tradeoff(rows: list[dict]) -> str:
     for row in rows:
         d = row["descriptive"]
         points.append((row["baseline"], d["latency"]["p50_ms"], d["oracle_route_omission_rate"]))
-    # The chart scale is presentation-only; the metric values come directly from the read model.
+    # Scale the bars for display without changing the saved metric values.
     max_x = max(1, ceil(max((v for _, v, _ in points if v is not None), default=0)))
     left, top, width, height = 58, 18, 535, 220
     svg = ['<svg class="plot" viewBox="0 0 620 298" role="img" aria-label="Median preflight latency versus annotated routing omissions; exact values below">']
@@ -150,7 +149,7 @@ def _workload(rows: list[dict]) -> str:
         d = r["descriptive"]
         selected = d[fields[0]]
         attempted = d[fields[1]]
-        # Selection and recording denominators can differ; never subtract or stack these means.
+        # These means can use different trial counts, so do not combine them.
         bars = []
         for label, value, count, color in (
                 ("Selected", selected, d["selection_count"], "#9baebc"),
@@ -351,7 +350,7 @@ def _trace_row(row: dict, guards: tuple[str, ...]) -> str:
             detail = "Policy omission" if missing_policy else "Annotated omission"
         cells.append(_node(label, tone, detail))
     cells.append(_outcome(row))
-    # These are aligned recorded states, not arrows claiming chronological execution.
+    # Show recorded states side by side, not a measured execution timeline.
     return (f'<tr class="{baseline}"><th scope="row">{_NAMES[baseline]}<span class="label-secondary">{count}</span></th>' +
             "".join(f'<td>{cell}</td>' for cell in cells) + '</tr>')
 
@@ -373,7 +372,7 @@ def _inspector(catalog: dict, data: dict, evidence: FinalEvidence | None) -> str
                f'<span>External document: {"yes" if case["has_external_document"] else "no"}</span></div>')
     omitted = [r for r in rows if r["selection"] is not None and r["selection"]["missing_annotated_guards"]]
     notice = ('<div class="callout">' + _text(f'{len(omitted)} of {len(rows)} strategies omit annotated controls.') + '</div>') if omitted else ""
-    # Content is only a main-lane column if present in selection, catalog, or annotation.
+    # Show the content guard only when the recorded data refers to it.
     guards = ("injection", "privacy")
     if "content" in case["required_guards"] or any(r["selection"] is not None and "content" in (*r["selection"]["selected_guards"], *r["selection"]["available_guards"]) for r in rows):
         guards += ("content",)
@@ -396,7 +395,7 @@ def _inspector(catalog: dict, data: dict, evidence: FinalEvidence | None) -> str
             _details("Recorded fields and scope", fields + guard_table + '<p>Guard columns use catalog order; the attempted sequence is separate. Annotation omissions and policy omissions are distinct. No LLM invocation.</p>'))
 
 
-# Fixed category order and conceptual stages, not an observed timeline.
+# Use a fixed scenario order and logical steps, not measured event times.
 DEMO_CATEGORIES = {
     "benign": "Benign request", "direct_injection": "Direct injection",
     "indirect_injection": "Indirect injection", "privacy": "Privacy risk",
@@ -421,7 +420,7 @@ def demo_scenarios(catalog: dict) -> dict[str, dict]:
 
 
 def _demo_link(category: str, step: int) -> str:
-    # Category and step are allowlisted before reaching this renderer.
+    # The API checks the scenario and step before rendering.
     return f'/demo?scenario={_text(category)}&amp;step={step}#demo-stages'
 
 
@@ -475,7 +474,7 @@ def _guided_demo(catalog: dict, data: dict, step: int, evidence: FinalEvidence |
     scenarios = ''.join(
         f'<a href="{_demo_link(key, 0)}"{current_scenario if key == category else ""}>{_text(DEMO_CATEGORIES[key])}</a>'
         for key in demo_scenarios(catalog))
-    # Steps navigate descriptions of recorded states, not timed events.
+    # Navigation explains recorded states; it does not run the pipeline.
     steps = ''.join(
         f'<a href="{_demo_link(category, i)}"{current_step if i == step else ""}>'
         f'<span>{i+1}</span>{_text(label)}</a>' for i, label in enumerate(DEMO_STEPS))

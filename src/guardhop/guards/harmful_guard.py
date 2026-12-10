@@ -1,1 +1,1 @@
-"""Harmful-content guard: implementation pending and independently evaluated."""
+"""Placeholder for a content guard. No content guard is installed."""
