@@ -12,6 +12,7 @@ import multiprocessing as mp
 from multiprocessing.connection import Connection
 import re
 import threading
+from time import monotonic
 from typing import Callable
 
 from guardhop.guards.wolf import DEFAULT_WOLF_SHA, WolfOnnxScorer
@@ -55,6 +56,11 @@ class IsolatedWolfScorer:
     scorer of ``WolfInjectionGuard`` (which maps timeout/error to non-PASS).
 
     ``worker_target`` exists exclusively to inject a fake worker in unit tests.
+    ``on_worker_started`` is an optional trusted, synchronous observer called
+    in the owning thread after spawn and before waiting for readiness. It is
+    given only the child PID; it must return promptly and must not control the
+    worker. Observer time consumes the ready-wait budget. An observer failure
+    aborts construction and cleans up the child.
     """
 
     def __init__(
@@ -62,6 +68,7 @@ class IsolatedWolfScorer:
         threads: int = 2, startup_seconds: float = 180.0,
         inference_seconds: float = 2.0, busy_seconds: float = 0.25,
         worker_target: Callable = _wolf_worker,
+        on_worker_started: Callable[[int], None] | None = None,
     ) -> None:
         if not _SHA40.fullmatch(revision):
             raise ValueError("worker must use a pinned 40-character revision")
@@ -76,6 +83,8 @@ class IsolatedWolfScorer:
         ):
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{label} must be finite and positive")
+        if on_worker_started is not None and not callable(on_worker_started):
+            raise ValueError("worker start observer must be callable")
         self.revision = revision
         self.variant = variant
         self._inference_seconds = float(inference_seconds)
@@ -88,33 +97,48 @@ class IsolatedWolfScorer:
         parent, child = ctx.Pipe(duplex=True)
         self._parent = parent
         try:
-            self._process = ctx.Process(
-                target=worker_target,
-                args=(child, revision, variant, threads),
-                daemon=True,
-                name="guardhop-wolf-cpu",
-            )
-            self._process.start()
-        except Exception:
+            try:
+                self._process = ctx.Process(
+                    target=worker_target,
+                    args=(child, revision, variant, threads),
+                    daemon=True,
+                    name="guardhop-wolf-cpu",
+                )
+                self._process.start()
+            finally:
+                child.close()
+            deadline = monotonic() + float(startup_seconds)
+            if on_worker_started is not None:
+                pid = self._process.pid
+                if pid is None:
+                    raise RuntimeError("Wolf subprocess PID unavailable")
+                on_worker_started(pid)
+            remaining = deadline - monotonic()
+            if remaining <= 0 or not parent.poll(remaining):
+                raise TimeoutError("Wolf subprocess startup timed out")
+            try:
+                response = parent.recv()
+            except (EOFError, OSError):
+                raise RuntimeError("Wolf subprocess exited during startup") from None
+            if response != ("ready", revision):
+                raise RuntimeError("Wolf subprocess initialization failed")
+        except BaseException:
+            # Even an interrupted or failed observer must not leak the worker.
             self._terminate()
             raise
-        finally:
-            child.close()
-        if not parent.poll(float(startup_seconds)):
-            self._terminate()
-            raise TimeoutError("Wolf subprocess startup timed out")
-        try:
-            response = parent.recv()
-        except (EOFError, OSError):
-            self._terminate()
-            raise RuntimeError("Wolf subprocess exited during startup") from None
-        if response != ("ready", revision):
-            self._terminate()
-            raise RuntimeError("Wolf subprocess initialization failed")
 
     @property
     def is_open(self) -> bool:
         return not self._closed and self._process is not None and self._process.is_alive()
+
+    @property
+    def worker_pid(self) -> int | None:
+        """Read-only observation seam for the owning evaluation driver.
+
+        A PID alone is not a persistent identity. Pin its creation time while
+        the scorer is open and do not use this metadata to authorize requests.
+        """
+        return self._process.pid if self.is_open else None
 
     def __call__(self, text: str) -> float:
         if not isinstance(text, str):
