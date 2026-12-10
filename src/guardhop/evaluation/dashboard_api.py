@@ -20,7 +20,8 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from guardhop.evaluation.dashboard import build_dashboard_read_model
-from guardhop.evaluation.console_view import render_console
+from guardhop.evaluation.console_view import DEMO_CATEGORIES, DEMO_STEPS, demo_scenarios, render_console
+from guardhop.evaluation.final_evidence import load_final_evidence
 from guardhop.evaluation.inspector import PipelineInspector, build_pipeline_inspector
 from guardhop.evaluation.labeled_dataset import load_labeled_dataset
 from guardhop.evaluation.logger import SQLiteAuditStore
@@ -28,7 +29,10 @@ from guardhop.evaluation.logger import SQLiteAuditStore
 
 _DB_ENV = "GUARDHOP_DASHBOARD_DB"
 _RUN_ENV = "GUARDHOP_DASHBOARD_RUN_ID"
-_PILOT = Path("data/phase6/routing_pilot_v1.json")
+_DATASET_FILES = {
+    "guardhop-routing-pilot-v1": Path("data/phase6/routing_pilot_v1.json"),
+    "guardhop-reviewed-extension-v1": Path("data/phase6/routing_reviewed_extension_v1.json"),
+}
 
 
 def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector]:
@@ -36,8 +40,13 @@ def _load_payloads(database: str, run_id: str) -> tuple[bytes, PipelineInspector
     identity = UUID(run_id)
     if str(identity) != run_id or not database:
         raise ValueError("Invalid dashboard source configuration")
-    dataset = load_labeled_dataset(_PILOT)
     snapshot = SQLiteAuditStore(database, read_only=True).snapshot(identity)
+    binding = snapshot.manifest.dataset_binding
+    if binding is None or binding.dataset_id not in _DATASET_FILES:
+        raise ValueError("Unsupported dashboard dataset binding")
+    # The validated run selects a fixed repository file, never a caller path.
+    # Both projections independently verify the complete manifest binding.
+    dataset = load_labeled_dataset(_DATASET_FILES[binding.dataset_id])
     projection = build_dashboard_read_model(snapshot, dataset)
     overview = json.dumps(projection.to_payload(), allow_nan=False, separators=(",", ":")).encode("utf-8")
     return overview, build_pipeline_inspector(snapshot, dataset)
@@ -54,6 +63,7 @@ def create_dashboard_app() -> FastAPI:
     """
     database, run_id = os.environ.get(_DB_ENV), os.environ.get(_RUN_ENV)
     payloads = None
+    final_evidence = None
     if database is None and run_id is None:
         status, detail = 404, "dashboard_disabled"
     else:
@@ -66,6 +76,8 @@ def create_dashboard_app() -> FastAPI:
                 # or validation input (which may contain private local data).
                 # No silent fallback, retry or change to the source files.
                 pass
+            if payloads is not None:
+                final_evidence = load_final_evidence(database, json.loads(payloads[0])["run"])
 
     app = FastAPI(title="GuardHop Historical Dashboard", openapi_url=None,
                   docs_url=None, redoc_url=None, redirect_slashes=False)
@@ -130,7 +142,7 @@ def create_dashboard_app() -> FastAPI:
         # GET parameters affect only presentation. Do not echo arbitrary text,
         # allow duplicate values, or accept any source/strategy selector.
         allowed = {"overview": {"detector"}, "performance": set(),
-                   "inspector": {"case", "repetition"}}[view]
+                   "inspector": {"case", "repetition"}, "demo": {"scenario", "step"}}[view]
         if len(request.scope.get("query_string", b"")) > 256:
             return console_response(render_console(view, message="Invalid view selection"), code=400)
         params = request.query_params
@@ -145,18 +157,35 @@ def create_dashboard_app() -> FastAPI:
         if detector not in ("injection", "privacy") or not all(
                 re.fullmatch(r"0|[1-9][0-9]{0,4}", i) for i in indices):
             return console_response(render_console(view, message="Invalid view selection"), code=400)
+        scenario = params.get("scenario")
+        step = params.get("step", "0")
+        if view == "demo" and ((scenario is not None and scenario not in DEMO_CATEGORIES)
+                               or step not in tuple(str(i) for i in range(len(DEMO_STEPS)))):
+            return console_response(render_console(view, message="Invalid view selection"), code=400)
         if payloads is None:
             message = "No historical run configured" if status == 404 else "Historical evidence unavailable"
             return console_response(render_console(view, message=message))
         try:
             data = json.loads(payloads[0])
+            if view == "demo":
+                catalog = json.loads(payloads[1].catalog_payload)
+                scenarios = demo_scenarios(catalog)
+                chosen = scenario if scenario is not None else next(iter(scenarios), None)
+                if chosen not in scenarios:
+                    return console_response(render_console(view, message="Scenario not in this experiment"), code=404)
+                comparison = payloads[1].comparison_payload(scenarios[chosen]["case_index"], 0)
+                if comparison is None:
+                    return console_response(render_console(view, message="Observation outside the experiment"), code=404)
+                return console_response(render_console(view, data, catalog=catalog,
+                                                       comparison=json.loads(comparison), final_evidence=final_evidence,
+                                                       demo_step=int(step)))
             if view == "inspector":
                 comparison = payloads[1].comparison_payload(*(int(i) for i in indices))
                 if comparison is None:
                     return console_response(render_console(view, message="Observation outside the experiment"), code=404)
                 return console_response(render_console(view, data, catalog=json.loads(payloads[1].catalog_payload),
-                                                       comparison=json.loads(comparison)))
-            return console_response(render_console(view, data, detector=detector))
+                                                       comparison=json.loads(comparison), final_evidence=final_evidence))
+            return console_response(render_console(view, data, detector=detector, final_evidence=final_evidence))
         except Exception:
             # Presentation failure must not display partially rendered or raw data.
             return console_response(render_console(view, message="Historical evidence unavailable"), code=503)
@@ -172,6 +201,10 @@ def create_dashboard_app() -> FastAPI:
     @app.get("/inspector", response_class=Response)
     async def console_inspector(request: Request) -> Response:
         return console_view(request, "inspector")
+
+    @app.get("/demo", response_class=Response)
+    async def console_demo(request: Request) -> Response:
+        return console_view(request, "demo")
 
     @app.get("/console/styles.css", response_class=Response)
     async def console_styles() -> Response:

@@ -28,7 +28,7 @@ AVAILABLE = ("injection", "privacy")
 @pytest.fixture
 def dataset():
     return LabeledDataset.model_validate({
-        "schema_version": 1, "dataset_id": "inspector-test-v1", "source": "synthetic",
+        "schema_version": 1, "dataset_id": "guardhop-routing-pilot-v1", "source": "synthetic",
         "annotation_status": "provisional", "cases": [
             {"case_id": case_id, "split": "development", "category": category,
              "request": {"prompt": f"private-input-sentinel-{i}",
