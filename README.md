@@ -14,7 +14,6 @@ GuardHop is a university research prototype. It studies how to select security c
 - `tests/`: automated tests, including earlier regression tests.
 - `data/phase6/`: synthetic evaluation cases and frozen review metadata.
 - `Dockerfile`, `compose.yaml` and `compose.demo.yaml`: local deployment.
-- [FILES.md](FILES.md): a short description of each file in this package.
 
 This code package is based on the integrated project commit `f38f88ab96bca84b60cd3d193a915e5879219a5b`. The [full repository](https://github.com/AndreaMagliulo/guardhop) retains the development history, pull requests, CI workflows, architecture decisions and scientific documentation. Access to the private repository requires permission. For the original experiment and its complete pinned sources, use that commit rather than this reduced package.
 
