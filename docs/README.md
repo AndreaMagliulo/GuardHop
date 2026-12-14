@@ -23,7 +23,6 @@ The default simulation, the optional protected gateway and the historical consol
 - [Final evaluation protocol](phase-6-final-evaluation-protocol.md) and [reviewed-cohort results](phase-6-reviewed-cohort-results.md)
 - [Resource pilot](phase-6-resource-pilot-results.md) and [resource monitor](phase-6-resource-monitor.md)
 - [Dashboard guide](phase-7-dashboard-evidence.md) and [Docker demo](phase-7-docker-demo.md)
-- [Contribution guide](../CONTRIBUTING.md)
 
 ## Historical records
 
