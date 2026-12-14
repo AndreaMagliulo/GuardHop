@@ -29,7 +29,7 @@ The default simulation, the optional protected gateway and the historical consol
 These documents record earlier decisions and work as they stood at the time. Some are in Italian because they were written for the student team. They are not a list of current missing features or current launch instructions.
 
 - [Phase 2 learning lab](phase-2-learning-lab.md) and [completion report](phase-2-completion-report.md)
-- [Early team plan](team-plan.md), [Mob workflow](development-workflow.md) and [maintainer guide](maintainer-guide.md)
+- [Early team plan](team-plan.md) and [Mob workflow](development-workflow.md)
 - [Phase 5 architecture snapshot](architecture.md) and [early evaluation plan](evaluation.md)
 - [Pilot dataset review](phase-6-dataset-review.md), [related work](related-work.md) and earlier phase-specific notes
 
