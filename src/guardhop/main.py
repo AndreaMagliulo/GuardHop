@@ -30,7 +30,7 @@ async def lifespan(application: FastAPI):
         yield
         return
     key = os.environ.get("GEMINI_API_KEY") if provider == "gemini" else None
-    # Finish startup before accepting requests.
+    # Keep the worker alive for the application lifespan.
     with open_managed_runtime(provider, gemini_api_key=key) as runtime:
         application.state.security_runtime = runtime
         try:
@@ -73,7 +73,7 @@ def health(request: Request) -> dict[str, str]:
     if isinstance(runtime, ManagedSecurityRuntime):
         if not runtime.is_ready:
             raise HTTPException(status_code=503, detail="security_runtime_unavailable")
-        # A ready worker does not prove that the LLM can answer.
+        # Readiness covers the worker only. This endpoint never calls the model.
         return {"status": "ok", "mode": "protected", "provider": runtime.provider}
     if runtime is not None or os.environ.get("GUARDHOP_PROVIDER", "mock") != "mock":
         raise HTTPException(status_code=503, detail="security_runtime_unavailable")

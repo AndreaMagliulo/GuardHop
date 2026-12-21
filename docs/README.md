@@ -1,6 +1,6 @@
 # GuardHop documentation
 
-Start with the [project README](../README.md) for the idea, a quick demo of routing and the main results. This index separates the current guides from the historical development notes.
+Start with the [gateway example](../README.md#run-the-default-gateway). The first three rows describe request handling. The last two cover experiments and recorded results.
 
 ## Architecture at a glance
 
@@ -24,14 +24,10 @@ The default simulation, the optional protected gateway and the historical consol
 - [Resource pilot](phase-6-resource-pilot-results.md) and [resource monitor](phase-6-resource-monitor.md)
 - [Dashboard guide](phase-7-dashboard-evidence.md) and [Docker demo](phase-7-docker-demo.md)
 
-## Historical records
+## Design history
 
-- [Phase 2 completion report](phase-2-completion-report.md)
-- The historical references to [phase-2-learning-lab.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/phase-2-learning-lab.md), [team-plan.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/team-plan.md) and [development-workflow.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/development-workflow.md) point to the private development repository. These internal notes require repository access.
+- [Phase 2](phase-2-completion-report.md) explains how the team tested policy enforcement with test doubles.
+- [Phase 5](architecture.md) describes the gateway before the comparison runner and dashboard.
+- The [initial evaluation plan](evaluation.md), [pilot dataset review](phase-6-dataset-review.md) and [related work](related-work.md) explain the early design choices.
 
-These documents record earlier decisions and work as they stood at the time. Some are in Italian because they were written for the student team. They are not a list of current missing features or current launch instructions.
-
-- [Phase 5 architecture snapshot](architecture.md) and [early evaluation plan](evaluation.md)
-- [Pilot dataset review](phase-6-dataset-review.md), [related work](related-work.md) and earlier phase-specific notes
-
-The Phase 5 architecture snapshot describes the gateway before the final comparison and dashboard were added. Use the current reading path for Phases 6 and 7. Historical records and pinned experiment files are kept unchanged so the original decisions and measurements can be checked later.
+The final protocol above defines the reported comparison. References to the early [team plan](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/team-plan.md) point to the development snapshot.

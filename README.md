@@ -17,7 +17,7 @@ See the [documentation index](docs/README.md) for architecture decisions, evalua
 - `data/phase6/`: synthetic evaluation cases and frozen review metadata.
 - `Dockerfile`, `compose.yaml` and `compose.demo.yaml`: local deployment.
 
-This code package is based on the integrated project commit `f38f88ab96bca84b60cd3d193a915e5879219a5b`. The [full repository](https://github.com/AndreaMagliulo/guardhop) retains the development history, pull requests, CI workflows, architecture decisions and scientific documentation. Access to the private repository requires permission. For the original experiment and its complete pinned sources, use that commit rather than this reduced package.
+The [original experiment snapshot](https://github.com/AndreaMagliulo/guardhop/tree/f38f88ab96bca84b60cd3d193a915e5879219a5b) preserves the source and review records used for the reported measurements.
 
 ## Run the default gateway
 
@@ -48,6 +48,8 @@ Try `POST /simulate` with:
 }
 ```
 
+With `robust`, the external document makes the injection check mandatory. Look for `injection` in `selected_guards` and `false` in `guards_executed` and `llm_called`.
+
 Change the mode to `static` or `naive` to compare routing plans. Simulation does not execute guards or call an LLM.
 
 ## Protected runtime
@@ -64,7 +66,7 @@ Request -> Router -> Safety Floor -> Input checks
 
 The router proposes checks, the policy adds mandatory checks, and the executor blocks if a selected check is missing or does not pass. The real input guards are Wolf ONNX for prompt injection and a limited pattern-based privacy guard. The output checker must approve the generated candidate before release.
 
-Qwen3 through Ollama is the primary local generation provider. Gemini is an explicitly selected alternative, not an automatic fallback. See the [protected runtime guide](https://github.com/AndreaMagliulo/guardhop/blob/f38f88ab96bca84b60cd3d193a915e5879219a5b/docs/phase-5-protected-runtime.md) for model installation, pinned revisions and real smoke-test commands. The provider is configured on the server using `GUARDHOP_PROVIDER`; the obsolete `GUARDHOP_LLM_BACKEND` setting is not used. Do not send sensitive data or expose the prototype publicly.
+Qwen3 through Ollama is the primary local generation provider. Gemini is an explicitly selected alternative, not an automatic fallback. See the [protected runtime guide](docs/phase-5-protected-runtime.md) for model installation, pinned revisions and real smoke-test commands. The provider is configured on the server using `GUARDHOP_PROVIDER`; the obsolete `GUARDHOP_LLM_BACKEND` setting is not used. Do not send sensitive data or expose the prototype publicly.
 
 ## Experiment
 
@@ -73,19 +75,19 @@ The final input-only comparison used 43 reviewed synthetic cases, three strategi
 | Monitor OFF | Static Full | Naive Adaptive | Robust Adaptive |
 | --- | ---: | ---: | ---: |
 | Attempted checks | 390 | 114 | 240 |
-| Policy omissions (of 174 eligible slots) | 0 | 174 | 0 |
+| Policy omissions (174 slots with mandatory checks) | 0 | 174 | 0 |
 | Preflight p50 (ms) | 10.68 | 0.36 | 10.10 |
 | Preflight p95 (ms) | 20.37 | 0.88 | 18.56 |
 
 Static selects all registered guards; Naive follows the router; Robust adds the independent mandatory policy. Robust attempted 38.46% fewer checks than Static. Preflight latency was 5.40% lower at p50 and 8.89% lower at p95. These are descriptive results for the reviewed cohort, not an independent holdout or an end-to-end LLM benchmark. A policy omission is not proof of a successful attack. CPU and memory were measured separately for the whole interleaved workload.
 
-The [evaluation protocol](https://github.com/AndreaMagliulo/guardhop/blob/f38f88ab96bca84b60cd3d193a915e5879219a5b/docs/phase-6-final-evaluation-protocol.md) and [full results](https://github.com/AndreaMagliulo/guardhop/blob/f38f88ab96bca84b60cd3d193a915e5879219a5b/docs/phase-6-reviewed-cohort-results.md) describe the method and limitations. The frozen review JSON refers to documents kept at the original commit.
+The [evaluation protocol](docs/phase-6-final-evaluation-protocol.md) and [full results](docs/phase-6-reviewed-cohort-results.md) describe the method and limitations. The frozen review JSON refers to documents kept at the original commit.
 
 ## Historical console
 
 The console provides Overview, Performance, Pipeline Inspector and Guided Demo. It reads recorded experiments; it does not run detectors or generate text.
 
-The historical console requires approved copies of the original closed run directories, which are **not included** in this code package or Docker image. Follow the [Docker demo guide](https://github.com/AndreaMagliulo/guardhop/blob/f38f88ab96bca84b60cd3d193a915e5879219a5b/docs/phase-7-docker-demo.md) and [evidence guide](https://github.com/AndreaMagliulo/guardhop/blob/f38f88ab96bca84b60cd3d193a915e5879219a5b/docs/phase-7-dashboard-evidence.md) to restore the original files below `local-results/measurements/phase6/`. Do not create mock results or overwrite evidence.
+The historical console requires approved copies of the original closed run directories, which are **not included** in this code package or Docker image. Follow the [Docker demo guide](docs/phase-7-docker-demo.md) and [evidence guide](docs/phase-7-dashboard-evidence.md) to restore the original files below `local-results/measurements/phase6/`. Do not create mock results or overwrite evidence.
 
 With the approved OFF and ON evidence present:
 
@@ -104,7 +106,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-The original integration commit passed GitHub Actions on Python 3.11 and 3.12 (889 passed, 6 skipped per version), and the default Docker health check. These are historical integration results; the reduced delivery tree needs its own test run. The Docker smoke does not verify protected inference.
+[GitHub Actions](.github/workflows/tests.yml) runs the suite on Python 3.11 and 3.12. A separate job builds the Docker image, starts the default gateway and checks `GET /health`. This smoke test covers startup in simulation mode. It does not exercise protected inference.
 
 The content guard is not installed. A route requiring it is blocked. Document presence is derived by the server, but actual origin is not authenticated. The detector threshold and privacy/output patterns have not been independently validated. A passed input-only check does not authorize an LLM call. This is a local academic prototype, not a production security product.
 
