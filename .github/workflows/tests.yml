@@ -3,7 +3,7 @@ name: Test and build
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, delivery/academic-code]
   workflow_dispatch:
 
 permissions:

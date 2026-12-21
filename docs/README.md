@@ -26,7 +26,8 @@ The default simulation, the optional protected gateway and the historical consol
 
 ## Historical records
 
-Internal team planning and learning notes remain on the development branch.
+- [Phase 2 completion report](phase-2-completion-report.md)
+- The historical references to [phase-2-learning-lab.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/phase-2-learning-lab.md), [team-plan.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/team-plan.md) and [development-workflow.md](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/development-workflow.md) point to the private development repository. These internal notes require repository access.
 
 These documents record earlier decisions and work as they stood at the time. Some are in Italian because they were written for the student team. They are not a list of current missing features or current launch instructions.
 
