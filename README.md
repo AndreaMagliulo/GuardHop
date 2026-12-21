@@ -32,7 +32,7 @@ The experiment compares three strategies:
 
 The default gateway works without an API key, model download or measurement database. It plans routes and returns mock responses. It does not execute real guards or call an LLM in this mode.
 
-Use a checkout that includes the implementation described here. While the repository is private, access requires permission.
+See the [architecture and evaluation guides](docs/README.md) for the module layout, design decisions and experiment protocol.
 
 ### With Docker
 
@@ -69,7 +69,7 @@ Send this JSON to `POST /simulate` in the API docs:
 }
 ```
 
-Try `static`, `naive` and `robust`. Compare the proposed and selected checks. These are routing plans, not proof that an attack was blocked.
+In `robust` mode, the external document makes `injection` mandatory. Check `selected_guards` for `injection`. Both `guards_executed` and `llm_called` should be `false`. Repeat with `naive` and `static` to compare the plans.
 
 ## Experimental results
 
@@ -114,17 +114,16 @@ The optional protected runtime uses Wolf ONNX for injection checks, a pattern-ba
 - The detector threshold and privacy/output patterns have not been independently validated.
 - The default Docker and CI smoke tests do not run a real LLM or the Wolf detector. The protected runtime and console are not intended for public deployment.
 
-The [documentation index](docs/README.md) explains the architecture, evaluation and historical development records. Review and integration of the final milestones are separate from implementation.
-
 ## Tests
 
-Use the default mock configuration and run the offline suite:
+From a virtual environment with the default mock configuration:
 
 ```bash
+python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-GitHub Actions checks Python 3.11, Python 3.12 and the default Docker gateway.
+[GitHub Actions](.github/workflows/tests.yml) runs the suite on Python 3.11 and 3.12. The Docker job builds the image, starts the default gateway and checks `GET /health`.
 
 ## Team
 
