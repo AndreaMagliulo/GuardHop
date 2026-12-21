@@ -1,6 +1,6 @@
 # GuardHop documentation
 
-Start with the [project README](../README.md) for the idea, a quick demo of routing and the main results. This index separates the current guides from the historical development notes.
+Start with the [gateway example](../README.md#compare-routing-plans). The first three rows describe request handling. The last two cover experiments and recorded results.
 
 ## Architecture at a glance
 
@@ -24,13 +24,12 @@ The default simulation, the optional protected gateway and the historical consol
 - [Resource pilot](phase-6-resource-pilot-results.md) and [resource monitor](phase-6-resource-monitor.md)
 - [Dashboard guide](phase-7-dashboard-evidence.md) and [Docker demo](phase-7-docker-demo.md)
 
-## Historical records
+## Design history
 
-These documents record earlier decisions and work as they stood at the time. Some are in Italian because they were written for the student team. They are not a list of current missing features or current launch instructions.
+- [Phase 2](phase-2-completion-report.md) explains how the team tested policy enforcement with test doubles.
+- [Phase 5](architecture.md) describes the gateway before the comparison runner and dashboard.
+- The [initial evaluation plan](evaluation.md), [pilot dataset review](phase-6-dataset-review.md) and [related work](related-work.md) explain the early design choices.
 
-- [Phase 2 learning lab](phase-2-learning-lab.md) and [completion report](phase-2-completion-report.md)
-- [Early team plan](team-plan.md) and [Mob workflow](development-workflow.md)
-- [Phase 5 architecture snapshot](architecture.md) and [early evaluation plan](evaluation.md)
-- [Pilot dataset review](phase-6-dataset-review.md), [related work](related-work.md) and earlier phase-specific notes
+## Team records
 
-The Phase 5 architecture snapshot describes the gateway before the final comparison and dashboard were added. Use the current reading path for Phases 6 and 7. Historical records and pinned experiment files are kept unchanged so the original decisions and measurements can be checked later.
+The [team plan](team-plan.md), [development workflow](development-workflow.md) and [Phase 2 exercises](phase-2-learning-lab.md) record the original collaboration process. For current setup instructions, see the [gateway quick start](../README.md#try-the-gateway).

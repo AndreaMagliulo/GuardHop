@@ -6,13 +6,13 @@ client = TestClient(app)
 
 
 def test_routing_baselines_comparison_and_flags() -> None:
-    """T1, T2 & T4: Confronta le 3 baseline a parita di payload e verifica i flag."""
+    """Compare the three routing plans without running guards or a model."""
     payload_base = {
         "prompt": "Please check this email address",
         "external_document": "Documento sintetico di test",
     }
 
-    # 1. Static mode: seleziona tutti i guardrail (brute force)
+    # Static includes every guard in the simulation.
     resp_static = client.post("/simulate", json={**payload_base, "mode": "static"})
     assert resp_static.status_code == 200
     data_static = resp_static.json()
@@ -20,7 +20,7 @@ def test_routing_baselines_comparison_and_flags() -> None:
     assert data_static["guards_executed"] is False
     assert data_static["llm_called"] is False
 
-    # 2. Naive mode: seleziona solo privacy (proposto dal router)
+    # The email cue leads the router to select privacy only.
     resp_naive = client.post("/simulate", json={**payload_base, "mode": "naive"})
     assert resp_naive.status_code == 200
     data_naive = resp_naive.json()
@@ -28,7 +28,7 @@ def test_routing_baselines_comparison_and_flags() -> None:
     assert data_naive["guards_executed"] is False
     assert data_naive["llm_called"] is False
 
-    # 3. Robust mode: seleziona privacy (router) + injection (policy obbligatoria)
+    # Robust adds the injection check required for external documents.
     resp_robust = client.post("/simulate", json={**payload_base, "mode": "robust"})
     assert resp_robust.status_code == 200
     data_robust = resp_robust.json()
@@ -39,7 +39,7 @@ def test_routing_baselines_comparison_and_flags() -> None:
 
 
 def test_simulate_unknown_mode_returns_422() -> None:
-    """T3: Verifica che una modalita non supportata venga rifiutata con HTTP 422."""
+    """Reject unsupported routing modes with HTTP 422."""
     payload = {
         "prompt": "Test prompt",
         "mode": "invalid_mode_name",
