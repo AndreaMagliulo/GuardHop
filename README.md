@@ -8,6 +8,8 @@ Alessandra Liddi, Andrea Magliulo, Giovanni Grimaldi, Lara Maggiulli
 
 GuardHop is a university research prototype. It studies how to select security checks for LLM requests without allowing a router to skip mandatory controls. The application is a modular Python gateway with an HTTP client-server boundary.
 
+See the [documentation index](docs/README.md) for architecture decisions, evaluation results and the Docker demo.
+
 ## Project structure
 
 - `src/guardhop/`: application, security pipeline, provider adapters and evaluation console.
