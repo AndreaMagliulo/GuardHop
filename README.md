@@ -116,7 +116,7 @@ The optional protected runtime uses Wolf ONNX for injection checks, a pattern-ba
 
 The [documentation index](docs/README.md) explains the architecture, evaluation and historical development records. Review and integration of the final milestones are separate from implementation.
 
-## Tests and contributions
+## Tests
 
 Use the default mock configuration and run the offline suite:
 
@@ -124,7 +124,7 @@ Use the default mock configuration and run the offline suite:
 python -m pytest -q
 ```
 
-GitHub Actions checks Python 3.11, Python 3.12 and the default Docker gateway. See [Contributing](CONTRIBUTING.md) for the workflow and security rules.
+GitHub Actions checks Python 3.11, Python 3.12 and the default Docker gateway.
 
 ## Team
 
