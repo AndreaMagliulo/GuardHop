@@ -2,7 +2,7 @@
 
 **Status:** Proposed for group review
 **Date:** 2026-10-10
-**Related:** #3, PR #12
+**Related:** PR #12
 
 ## Context
 

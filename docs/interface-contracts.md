@@ -2,8 +2,6 @@
 
 **Status:** descriptive prototype contracts; team review/integration pending
 
-**Related issue:** #1
-
 This document defines the minimum information exchanged by the gateway, router, policy engine and guards. The corresponding types are in `src/guardhop/core/models.py` (with legacy re-exports in `src/guardhop/contracts.py`). The protected runtime uses these contracts; `/simulate` remains a route-planning API, not a guard-execution path.
 
 ## Trust boundary first

@@ -1,8 +1,7 @@
 # ADR-0002: The router proposes; the policy engine decides
 
 **Status:** Proposed — awaiting group review  
-**Date:** 2026-10-10  
-**Related issue:** #1
+**Date:** 2026-10-10
 
 ## Context
 
