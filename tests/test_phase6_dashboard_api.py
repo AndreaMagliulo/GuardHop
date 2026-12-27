@@ -199,7 +199,7 @@ def test_path_outside_local_results_not_read(evidence, local_root, monkeypatch):
     assert_unavailable(client().get(ENDPOINT))
 
 
-def test_symlink_database_not_read(evidence, monkeypatch):
+def test_symlink_database_not_read(evidence, monkeypatch, symlinks_available):
     path, _, _ = evidence
     alias = path.parent / "alias.sqlite3"
     alias.symlink_to(path)

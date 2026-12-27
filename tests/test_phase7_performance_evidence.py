@@ -119,7 +119,7 @@ def test_verified_pair_shows_separate_latency_and_resources(archived_pair):
 
 
 @pytest.mark.parametrize("damage", ["missing", "modified", "other_db", "missing_db", "journal", "symlink"])
-def test_bad_companion_does_not_invent_resources(archived_pair, damage):
+def test_bad_companion_does_not_invent_resources(archived_pair, damage, request):
     paths, sidecar, _ = archived_pair
     if damage == "missing":
         sidecar.unlink()
@@ -132,6 +132,7 @@ def test_bad_companion_does_not_invent_resources(archived_pair, damage):
     elif damage == "journal":
         Path(str(paths[1]) + "-wal").touch()
     else:
+        request.getfixturevalue("symlinks_available")
         copy = sidecar.with_name("copy.json")
         sidecar.rename(copy)
         sidecar.symlink_to(copy.name)

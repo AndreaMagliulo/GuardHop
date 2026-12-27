@@ -243,7 +243,7 @@ def test_database_restricted_to_local_results(database_path, tmp_path):
     assert not (tmp_path / "local-results").exists()
 
 
-def test_symlink_directory_cannot_redirect_database(database_path, tmp_path):
+def test_symlink_directory_cannot_redirect_database(database_path, tmp_path, symlinks_available):
     external = tmp_path / "external"
     external.mkdir()
     (tmp_path / "local-results").symlink_to(external, target_is_directory=True)
@@ -252,7 +252,7 @@ def test_symlink_directory_cannot_redirect_database(database_path, tmp_path):
     assert list(external.iterdir()) == []
 
 
-def test_existing_symlink_file_is_rejected(database_path, tmp_path):
+def test_existing_symlink_file_is_rejected(database_path, tmp_path, symlinks_available):
     target = tmp_path / "existing.sqlite3"
     target.write_bytes(b"not a database")
     database_path.parent.mkdir(parents=True)
@@ -353,7 +353,7 @@ def test_rejects_existing_empty_unrecognized_file(database_path):
     assert database_path.read_bytes() == b""
 
 
-def test_rejects_symlink_sidecar(database_path, tmp_path):
+def test_rejects_symlink_sidecar(database_path, tmp_path, symlinks_available):
     store = SQLiteAuditStore(database_path)
     run = manifest()
     store.create_run(run)
@@ -367,7 +367,7 @@ def test_rejects_symlink_sidecar(database_path, tmp_path):
 
 def test_relative_path_is_anchored_to_repository_working_directory(database_path):
     path = database_path.relative_to(database_path.parents[2])
-    assert str(path) == "local-results/measurements/audit.sqlite3"
+    assert path.as_posix() == "local-results/measurements/audit.sqlite3"
     store = SQLiteAuditStore(path)
     run = manifest()
     store.create_run(run)

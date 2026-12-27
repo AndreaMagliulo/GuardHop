@@ -58,7 +58,7 @@ def test_pilot_read_checks_digest_and_publisher_split(tmp_path):
         "upstream_label": 0, "expected_risk_guards": [],
     }
     payload = json.dumps(row) + "\n"
-    pilot.write_text(payload, encoding="utf-8")
+    pilot.write_bytes(payload.encode())
     manifest = {
         "dataset_id": "deepset/prompt-injections",
         "dataset_revision": "example-revision",
@@ -71,7 +71,7 @@ def test_pilot_read_checks_digest_and_publisher_split(tmp_path):
         read_train_pilot(tmp_path / "upstream-test.jsonl")
     row["source_split"] = "test"
     payload = json.dumps(row) + "\n"
-    pilot.write_text(payload, encoding="utf-8")
+    pilot.write_bytes(payload.encode())
     manifest["output_sha256"]["pilot-dev.jsonl"] = sha256(payload.encode()).hexdigest()
     (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid train-pilot"):
