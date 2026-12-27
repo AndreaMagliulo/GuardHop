@@ -1,6 +1,6 @@
 # GuardHop documentation
 
-Start with the [gateway example](../README.md#compare-routing-plans). The first three rows describe request handling. The last two cover experiments and recorded results.
+Start with the [gateway example](../README.md#run-the-default-gateway). The first three rows describe request handling. The last two cover experiments and recorded results.
 
 ## Architecture at a glance
 
@@ -30,6 +30,4 @@ The default simulation, the optional protected gateway and the historical consol
 - [Phase 5](architecture.md) describes the gateway before the comparison runner and dashboard.
 - The [initial evaluation plan](evaluation.md), [pilot dataset review](phase-6-dataset-review.md) and [related work](related-work.md) explain the early design choices.
 
-## Team records
-
-The [team plan](team-plan.md), [development workflow](development-workflow.md) and [Phase 2 exercises](phase-2-learning-lab.md) record the original collaboration process. For current setup instructions, see the [gateway quick start](../README.md#try-the-gateway).
+The final protocol above defines the reported comparison. References to the early [team plan](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/team-plan.md) point to the development snapshot.

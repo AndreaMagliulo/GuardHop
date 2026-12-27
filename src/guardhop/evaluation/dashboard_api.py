@@ -144,10 +144,7 @@ def create_dashboard_app() -> FastAPI:
             return console_response(render_console(view, message="Invalid view selection"), code=400)
         params = request.query_params
         keys = set(params.keys())
-        tracking = params.getlist("utm_source")
-        if (keys - allowed - {"utm_source"} or
-                any(len(params.getlist(key)) != 1 for key in keys) or
-                (tracking and tracking != ["chatgpt.com"])):
+        if keys - allowed or any(len(params.getlist(key)) != 1 for key in keys):
             return console_response(render_console(view, message="Invalid view selection"), code=400)
         detector = params.get("detector", "injection")
         indices = (params.get("case", "0"), params.get("repetition", "0"))

@@ -33,9 +33,8 @@ Metrics Engine, Safety Floor or protected gateway.
 HTML view queries are bounded (256 bytes), accept only the documented keys
 once each, and require canonical ASCII indices of at most five digits. Invalid
 view selections return 400, an out-of-plan comparison returns 404, and a
-presentation error returns a generic 503. The exact `utm_source=chatgpt.com`
-parameter is ignored on HTML views for links opened from ChatGPT; no other
-tracking value is accepted. Missing or invalid source configuration produces
+presentation error returns a generic 503. Unknown parameters,
+including link-tracking parameters, are rejected. Missing or invalid source configuration produces
 an explicit no-evidence page (200), never fabricated data. The JSON endpoints
 continue to return 404/503 as appropriate. CSS and HTML use the existing
 no-store/nosniff headers, no-referrer, same-origin CORP and a restrictive CSP:

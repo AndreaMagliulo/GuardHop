@@ -102,7 +102,6 @@ def test_unavailable_category_does_not_fall_back(demo_client):
 def test_demo_is_get_only_and_local(demo_client):
     assert demo_client.post("/demo").status_code == 405
     assert demo_client.get("/demo", headers={"Host": "external.invalid"}).status_code == 400
-    assert demo_client.get("/demo?utm_source=chatgpt.com").status_code == 200
     assert demo_client.get("/api/v1/dashboard/overview?scenario=benign").status_code == 400
 
 

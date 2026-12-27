@@ -23,4 +23,4 @@ The simulation endpoint only reports a plan. Its [route validator](../src/guardh
 | Which values are valid at module boundaries? | [Contracts](../tests/test_contracts.py) |
 | What did the HTTP endpoints expose? | [Simulation](../tests/test_simulation.py) and [mock chat](../tests/test_chat_mock.py) |
 
-The [original report](https://github.com/AndreaMagliulo/guardhop/blob/479d5ccdf78cc22187495518a231b95b7d788364/docs/phase-2-completion-report.md) preserves the Italian text, integration records and team notes. See [Phase 5](phase-5-protected-runtime.md) for the later protected runtime.
+The [original report](https://github.com/AndreaMagliulo/guardhop/blob/ba881b26dbccc4b84256576016226fc5c6839a05/docs/phase-2-completion-report.md) preserves the Italian text, integration records and team notes. See [Phase 5](phase-5-protected-runtime.md) for the later protected runtime.

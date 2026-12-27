@@ -154,8 +154,8 @@ def test_out_of_plan_view(bound_client, path):
     assert bound_client.get(path).status_code == 404
 
 
-def test_browser_link_tracking_parameter_is_ignored(bound_client):
-    assert bound_client.get("/?utm_source=chatgpt.com").status_code == 200
+def test_browser_link_tracking_parameter_is_rejected(bound_client):
+    assert bound_client.get("/?utm_source=example").status_code == 400
 
 
 def test_html_reads_do_not_change_evidence_or_json(bound_client, evidence):
